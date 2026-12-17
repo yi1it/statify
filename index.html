@@ -734,6 +734,48 @@
             setTimeout(() => modal.classList.remove("opacity-0"), 10);
         }
 
+        // Isı takvimindeki bir günün saat çubuğuna tıklanınca o saatteki şarkıları listele
+        function openDayHourModal(hour, dayTracks, formattedDateTr) {
+            const counts = new Map();
+            const trackInfo = new Map();
+            for (const t of dayTracks) {
+                if (t.listenedAt && new Date(t.listenedAt * 1000).getHours() === hour) {
+                    const key = t.id || (t.artist + "|" + t.name);
+                    counts.set(key, (counts.get(key) || 0) + 1);
+                    if (!trackInfo.has(key)) trackInfo.set(key, t);
+                }
+            }
+            const h = String(hour).padStart(2, "0");
+            document.getElementById("artist-list-title").textContent = `${formattedDateTr} • ${h}:00 - ${h}:59`;
+
+            const container = document.getElementById("artist-tracks-container");
+            container.innerHTML = counts.size ? "" : `<p class="text-zinc-400 text-xs text-center py-6">Bu saatte kayıt yok.</p>`;
+            for (const [k, n] of [...counts].sort((a, b) => b[1] - a[1])) {
+                const t = trackInfo.get(k);
+                const fullTrack = topTracksCache.find(x => x.id === t.id);
+                const row = document.createElement("button");
+                row.type = "button";
+                row.className = "flex items-center gap-3 text-left w-full shrink-0 p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/60 hover:border-green-500/50 cursor-pointer";
+                row.innerHTML = `<img class="w-10 h-10 rounded-lg object-cover shrink-0"><div class="flex-1 min-w-0"><div class="text-xs font-bold text-white truncate"></div><div class="text-[10px] text-zinc-400 truncate"></div></div><span class="text-xs font-semibold text-green-400 font-mono shrink-0">${n} Kez</span>`;
+                row.querySelector("img").src = t.cover || NO_COVER;
+                const [name, artist] = row.querySelectorAll("div > div");
+                name.textContent = t.name;
+                artist.textContent = t.artist;
+                if (fullTrack) {
+                    row.onclick = () => openTrackModal(fullTrack);
+                } else if (t.url) {
+                    row.onclick = () => window.open(t.url, "_blank", "noopener,noreferrer");
+                }
+                container.appendChild(row);
+            }
+
+            for (const view of document.querySelectorAll('[id^="modal-view-"]')) view.classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.remove("hidden");
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => modal.classList.remove("opacity-0"), 10);
+        }
+
         let rawListens = [], liveListens = new Map();
         let loadedOnce = false, loading = false, lastSignature = "";
         let monthData = null, monthOffset = 0, weekOffset = 0;
@@ -1247,7 +1289,7 @@
             document.getElementById("day-mood-title").innerText = mood.title;
             document.getElementById("day-mood-desc").innerText = mood.desc;
 
-            // O güne özel saatlik grafik (gelecek saatler boş kalır)
+            // O güne özel saatlik grafik (tıklanınca o saatteki şarkıları açar)
             const dayHours = Array(24).fill(0);
             for (const t of dayStats.tracks) {
                 if (t.listenedAt) {
@@ -1260,8 +1302,11 @@
             const dayHourLabel = document.getElementById("day-hour-label");
             if (dayChart && dayHourLabel) {
                 dayChart.innerHTML = dayHours.map((n, h) =>
-                    `<div data-tip="${String(h).padStart(2, "0")}:00 - ${String(h).padStart(2, "0")}:59 • ${n} dinleme" class="flex-1 h-full flex items-end rounded-t ${n ? "hover:bg-zinc-800" : ""}"><div class="w-full rounded-t ${n && n === dayMax ? "bg-green-400" : n ? "bg-green-800" : "bg-zinc-800/40"}" style="height:${n ? Math.max(12, n / dayMax * 100) : 4}%"></div></div>`
+                    `<div data-tip="${String(h).padStart(2, "0")}:00 - ${String(h).padStart(2, "0")}:59 • ${n} dinleme" class="flex-1 h-full flex items-end rounded-t cursor-pointer ${n ? "hover:bg-zinc-800" : "hover:bg-zinc-800/40"}"><div class="w-full rounded-t ${n && n === dayMax ? "bg-green-400" : n ? "bg-green-800" : "bg-zinc-800/40"}" style="height:${n ? Math.max(12, n / dayMax * 100) : 4}%"></div></div>`
                 ).join("");
+                [...dayChart.children].forEach((bar, h) => {
+                    bar.onclick = () => openDayHourModal(h, dayStats.tracks, formattedDateTr);
+                });
                 dayHourLabel.innerText = dayMax ? `Zirve: ${String(dayHours.indexOf(dayMax)).padStart(2, "0")}:00 (${dayMax} şarkı)` : "Kayıt yok";
             }
 
