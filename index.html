@@ -1,0 +1,1864 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Statify - Spotify Anlık Dinleme</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Mogra&display=swap" rel="stylesheet">
+    <style>
+        .font-mogra {
+            font-family: 'Mogra', cursive;
+        }
+        .smooth-transition {
+            transition: all 1s ease-in-out;
+        }
+        .cover-fade {
+            transition: opacity 1s ease-in-out;
+        }
+        .modal-backdrop {
+            backdrop-filter: blur(8px);
+            transition: opacity 0.3s ease-in-out;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0, 0, 0, 0.1);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255, 255, 255, 0.15);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+    </style>
+<style>
+    /* Dar ekranda orta kolon alta iner */
+    @media (max-width: 1150px) {
+        :has(> #middle-column) { flex-wrap: wrap; }
+        #middle-column { order: 3; flex-basis: 100%; }
+    }
+    #middle-column:not(.hidden) { animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
+
+    /* Hareket efektleri */
+    @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+    #track-modal { transition: opacity .3s ease; }
+    #track-modal > div { transition: transform .35s cubic-bezier(.22,1,.36,1); }
+    #track-modal.opacity-0 > div { transform: translateY(24px) scale(.95); }
+    [id^="modal-view-"]:not(.hidden) { animation: rise .35s cubic-bezier(.22,1,.36,1) both; }
+    #yearly-tab-content > *, #artist-tracks-container > *, #day-detail-tracks-list > * { animation: rise .4s cubic-bezier(.22,1,.36,1) both; }
+    :is(#yearly-tab-content, #artist-tracks-container, #day-detail-tracks-list) > :nth-child(2) { animation-delay: .04s; }
+    :is(#yearly-tab-content, #artist-tracks-container, #day-detail-tracks-list) > :nth-child(3) { animation-delay: .08s; }
+    :is(#yearly-tab-content, #artist-tracks-container, #day-detail-tracks-list) > :nth-child(4) { animation-delay: .12s; }
+    :is(#yearly-tab-content, #artist-tracks-container, #day-detail-tracks-list) > :nth-child(5) { animation-delay: .16s; }
+    :is(#yearly-tab-content, #artist-tracks-container, #day-detail-tracks-list) > :nth-child(n+6) { animation-delay: .2s; }
+    #user-profile-card:not(.hidden), #yearly-stats-card:not(.hidden), #heatmap-card:not(.hidden) { animation: rise .5s cubic-bezier(.22,1,.36,1) both; }
+    button, a { transition: transform .15s ease, background-color .2s, color .2s, border-color .2s; }
+    button:active, a:active { transform: scale(.96); }
+    #heatmap-grid button:hover { transform: scale(1.12); }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body class="bg-black text-white min-h-screen flex flex-col justify-between p-8">
+
+    <!-- Üst Kısım: Sol Tarafta Profil + Isı Haritası, Sağ Tarafta Oynatıcı + Yıllık Süre -->
+    <div class="w-full flex justify-between items-start gap-6">
+        
+        <!-- Sol Kolon: Profil Kartı ve Altında Isı Haritası Kartı -->
+        <div class="flex flex-col items-start gap-4">
+            <!-- Sol Üst: Profil Kartı -->
+            <div id="user-profile-card" onclick="openUserProfileModal()" class="relative overflow-hidden border border-zinc-800 hover:border-zinc-700 p-4 rounded-2xl w-[340px] shadow-2xl backdrop-blur-md bg-zinc-900/90 hidden smooth-transition cursor-pointer group">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3.5 min-w-0">
+                        <img id="user-pfp" src="" class="w-12 h-12 rounded-full object-cover shrink-0 border border-zinc-700">
+                        <div class="min-w-0">
+                            <span class="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider block">Profil</span>
+                            <h2 id="user-display-name" class="text-base font-bold text-white truncate group-hover:text-green-400 transition">--</h2>
+                            <p id="user-fan-label" class="text-[11px] text-zinc-400 truncate">--</p>
+                        </div>
+                    </div>
+                    <a id="user-spotify-icon-link" href="#" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-zinc-400 hover:text-green-400 transition p-1">
+                        <svg class="w-6 h-6 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.6 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.599-.12-.42.18-.78.6-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.54.66.24 1.08zm1.44-3.3c-.301.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.44-.48.149-1.02-.121-1.14-.6-.15-.48.12-1.02.6-1.14 4.2-1.26 9.6-.6 13.38 1.62.48.3.66.9.36 1.26zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.3c-.6.18-1.2-.18-1.38-.78-.18-.6.18-1.2.78-1.38 4.2-1.32 11.4-1.02 15.6 1.5.54.3.72 1.02.42 1.56-.3.54-1.02.72-1.56.42z"/></svg>
+                    </a>
+                </div>
+            </div>
+
+            <!-- Sol Alt: Dinleme Isı Haritası Kartı -->
+            <div id="heatmap-card" class="relative border border-zinc-800 p-5 rounded-2xl w-[340px] shadow-2xl backdrop-blur-md bg-zinc-900/90 hidden smooth-transition">
+                <div class="flex justify-between items-center mb-3">
+                    <div>
+                        <span class="text-xs font-bold text-green-400 tracking-wide block">Dinleme Isı Haritası</span>
+                        <span id="heatmap-month-summary" class="text-[10px] text-zinc-400">Aylık aktivite</span>
+                    </div>
+                    <select id="heatmap-month-select" onchange="onHeatmapMonthChange()" class="bg-zinc-950 border border-zinc-800 hover:border-zinc-700 text-zinc-200 text-[11px] font-semibold rounded-xl px-2.5 py-1.5 focus:outline-none focus:border-green-500 cursor-pointer">
+                        <!-- JS ile son 12 ay doldurulacak -->
+                    </select>
+                </div>
+
+                <div class="grid grid-cols-7 gap-1.5 text-center mb-1.5">
+                    <span class="text-[9px] font-mono text-zinc-500">Pzt</span>
+                    <span class="text-[9px] font-mono text-zinc-500">Sal</span>
+                    <span class="text-[9px] font-mono text-zinc-500">Çar</span>
+                    <span class="text-[9px] font-mono text-zinc-500">Per</span>
+                    <span class="text-[9px] font-mono text-zinc-500">Cum</span>
+                    <span class="text-[9px] font-mono text-zinc-500">Cmt</span>
+                    <span class="text-[9px] font-mono text-zinc-500">Paz</span>
+                </div>
+
+                <div id="heatmap-grid" class="grid grid-cols-7 gap-1.5 mb-3"></div>
+
+                <div class="flex items-center justify-between pt-2 border-t border-zinc-800/80 text-[10px] text-zinc-400">
+                    <span>Detay için güne tıkla</span>
+                    <div class="flex items-center gap-1">
+                        <span class="text-[9px] text-zinc-500 mr-0.5">Az</span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-zinc-800/80 inline-block"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-green-950 border border-green-800/50 inline-block"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-green-700 inline-block"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-green-500 inline-block"></span>
+                        <span class="w-2.5 h-2.5 rounded-sm bg-green-400 inline-block"></span>
+                        <span class="text-[9px] text-zinc-500 ml-0.5">Çok</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Orta Kolon: Bugün, Hafta & Ay, Dinleme Saatleri, Son Çalınanlar -->
+        <div id="middle-column" class="hidden flex-col gap-4 flex-1 min-w-0 max-w-2xl">
+            <div class="border border-zinc-800 p-5 rounded-2xl shadow-2xl backdrop-blur-md bg-zinc-900/90">
+                <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-3">Bugün</h3>
+                <div id="today-minutes" class="text-4xl font-extrabold text-white">--</div>
+                <div id="today-compare" class="text-xs text-zinc-400 mt-1"></div>
+                <div id="today-top" class="text-xs text-green-400 mt-2 truncate"></div>
+            </div>
+
+            <!-- Ayın ve Haftanın En Çok Dinlenen Şarkısı (Yan Yana) -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Ayın En Çok Dinlenen Şarkısı -->
+                <div class="border border-zinc-800 p-4 rounded-2xl shadow-2xl backdrop-blur-md bg-zinc-900/90 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-3 gap-1">
+                        <h3 class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 truncate">Ayın En Çok Dinlenen</h3>
+                        <div class="flex items-center gap-1.5 text-xs shrink-0">
+                            <button type="button" id="month-prev" onclick="changeMonth(-1)" class="w-5 h-5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white cursor-pointer flex items-center justify-center">‹</button>
+                            <span id="month-name" class="text-zinc-300 text-[10px] w-20 text-center truncate">--</span>
+                            <button type="button" id="month-next" onclick="changeMonth(1)" class="w-5 h-5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white cursor-pointer flex items-center justify-center">›</button>
+                        </div>
+                    </div>
+                    <button type="button" id="month-track" class="flex items-center gap-3 w-full text-left rounded-lg p-1 hover:bg-zinc-800 cursor-pointer">
+                        <img id="month-cover" class="w-12 h-12 rounded-lg object-cover shrink-0">
+                        <span class="flex-1 min-w-0">
+                            <span id="month-title" class="block text-xs font-bold text-white truncate">--</span>
+                            <span id="month-artist" class="block text-[10px] text-zinc-400 truncate"></span>
+                        </span>
+                        <span id="month-count" class="text-[11px] font-semibold text-green-400 font-mono shrink-0"></span>
+                    </button>
+                    <div id="month-stats" class="text-[10px] text-zinc-400 mt-2 truncate"></div>
+                </div>
+
+                <!-- Haftanın En Çok Dinlenen Şarkısı -->
+                <div class="border border-zinc-800 p-4 rounded-2xl shadow-2xl backdrop-blur-md bg-zinc-900/90 flex flex-col justify-between">
+                    <div class="flex justify-between items-center mb-3 gap-1">
+                        <h3 class="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 truncate">Haftanın En Çok Dinlenen</h3>
+                        <div class="flex items-center gap-1.5 text-xs shrink-0">
+                            <button type="button" id="week-prev" onclick="changeWeek(-1)" class="w-5 h-5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white cursor-pointer flex items-center justify-center">‹</button>
+                            <span id="week-name" class="text-zinc-300 text-[10px] w-20 text-center truncate">--</span>
+                            <button type="button" id="week-next" onclick="changeWeek(1)" class="w-5 h-5 rounded-full bg-zinc-800 hover:bg-zinc-700 text-white cursor-pointer flex items-center justify-center">›</button>
+                        </div>
+                    </div>
+                    <button type="button" id="week-track" class="flex items-center gap-3 w-full text-left rounded-lg p-1 hover:bg-zinc-800 cursor-pointer">
+                        <img id="week-cover" class="w-12 h-12 rounded-lg object-cover shrink-0">
+                        <span class="flex-1 min-w-0">
+                            <span id="week-title" class="block text-xs font-bold text-white truncate">--</span>
+                            <span id="week-artist" class="block text-[10px] text-zinc-400 truncate"></span>
+                        </span>
+                        <span id="week-count" class="text-[11px] font-semibold text-green-400 font-mono shrink-0"></span>
+                    </button>
+                    <div id="week-stats" class="text-[10px] text-zinc-400 mt-2 truncate"></div>
+                </div>
+            </div>
+
+            <div class="border border-zinc-800 p-5 rounded-2xl shadow-2xl backdrop-blur-md bg-zinc-900/90">
+                <div class="flex justify-between items-center mb-3">
+                    <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Bugünkü Dinleme Saatlerin</h3>
+                    <span class="text-[10px] text-zinc-500">00:00 - Şimdi</span>
+                </div>
+                <div id="hour-chart" class="flex items-end gap-[3px] h-24"></div>
+                <div class="flex justify-between text-[10px] font-mono text-zinc-500 mt-1"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+                <div id="hour-label" class="text-xs text-zinc-300 mt-2"></div>
+            </div>
+
+            <!-- Son Çalınanlar (Sadece Bugün 00:00'dan itibaren, ilk 5, tıklanınca tümünü açar) -->
+            <div id="recent-card" onclick="openTodayPlayedModal()" class="border border-zinc-800 hover:border-zinc-700 p-5 rounded-2xl shadow-2xl backdrop-blur-md bg-zinc-900/90 cursor-pointer transition group">
+                <div class="flex justify-between items-start mb-3 gap-2">
+                    <div>
+                        <span id="today-date-label" class="text-[10px] font-semibold text-green-400 block mb-0.5">--</span>
+                        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-zinc-300 group-hover:text-white transition">Son Çalınanlar</h3>
+                    </div>
+                    <span class="text-[10px] text-zinc-500 group-hover:text-green-400 transition shrink-0">Tümünü gör →</span>
+                </div>
+                <div id="recent-list" class="flex flex-col gap-2"></div>
+            </div>
+        </div>
+
+        <!-- Sağ Kolon: Oynatıcı ve Yıllık Süre Kartları -->
+        <div class="flex flex-col items-end gap-4">
+            <div id="main-card" onclick="openTrackModal(currentTrackData)" class="relative overflow-hidden border border-zinc-800 hover:border-zinc-700 p-5 rounded-2xl w-[420px] shadow-2xl backdrop-blur-md bg-zinc-900/90 smooth-transition cursor-pointer group">
+                <div id="bg-layer-1" class="absolute inset-0 transition-opacity duration-1000 ease-in-out z-0 bg-zinc-900/90 pointer-events-none"></div>
+                <div id="bg-layer-2" class="absolute inset-0 transition-opacity duration-1000 ease-in-out z-0 opacity-0 pointer-events-none"></div>
+                <div class="relative z-10">
+                    <div id="card-header" class="flex justify-end items-center mb-2">
+                        <button onclick="event.stopPropagation(); logout();" id="top-logout-btn" class="text-[10px] text-zinc-400 hover:text-white transition hidden">Bağlantıyı Kes</button>
+                    </div>
+                    <div id="content" class="w-full"></div>
+                </div>
+            </div>
+
+            <div id="yearly-stats-card" onclick="openYearlyStatsModal()" class="relative overflow-hidden border border-zinc-800 hover:border-zinc-700 p-5 rounded-2xl w-[420px] shadow-2xl backdrop-blur-md bg-zinc-900/90 hidden smooth-transition cursor-pointer group">
+                <div class="flex flex-col">
+                    <div class="flex justify-between items-center mb-0.5">
+                        <span class="text-xs font-semibold text-green-400 tracking-wide group-hover:text-green-300 transition">Yıllık Dinleme Süren:</span>
+                        <button onclick="event.stopPropagation(); openHowItWorksModal();" class="text-[11px] text-zinc-400 hover:text-white underline decoration-zinc-600 hover:decoration-white transition cursor-pointer">
+                            Nasıl Çalışır?
+                        </button>
+                    </div>
+                    <span class="text-[11px] text-zinc-400 mb-2">Yaklaşık</span>
+                    <div class="flex justify-between items-end">
+                        <div class="flex items-baseline gap-1.5">
+                            <span id="yearly-minutes-val" class="text-4xl font-extrabold tracking-tight text-white">--</span>
+                            <span class="text-sm font-bold text-zinc-300">Dakika</span>
+                        </div>
+                        <div class="flex flex-col text-right font-mono text-xs text-zinc-300">
+                            <span id="yearly-days-val">-- Gün</span>
+                            <span id="yearly-hours-val">-- Saat</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modallar -->
+    <div id="track-modal" onclick="closeTrackModal()" class="fixed inset-0 bg-black/80 modal-backdrop z-50 hidden flex items-center justify-center p-4 opacity-0">
+        <div onclick="event.stopPropagation()" class="bg-zinc-900 border border-zinc-800 rounded-3xl w-full max-w-xl p-6 shadow-2xl relative overflow-hidden flex flex-col max-h-[85vh]">
+            
+            <!-- Görünüm 1: Ana Şarkı Analiz Kartı -->
+            <div id="modal-view-main" class="hidden flex flex-col">
+                <div class="flex justify-between items-start mb-5">
+                    <div class="flex items-center gap-4 min-w-0">
+                        <img id="modal-cover" src="" class="w-16 h-16 rounded-xl object-cover shadow-lg shrink-0">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-green-400 block mb-0.5">12 Aylık Şarkı Analizi</span>
+                            <h2 id="modal-track-name" class="text-base font-bold text-white truncate">Şarkı Adı</h2>
+                            <p id="modal-artist-name" class="text-xs text-zinc-400 truncate">Sanatçı Adı</p>
+                        </div>
+                    </div>
+                    <button onclick="closeTrackModal()" class="text-zinc-400 hover:text-white bg-zinc-800/80 hover:bg-zinc-700 w-8 h-8 rounded-full flex items-center justify-center text-sm transition shrink-0 cursor-pointer">✕</button>
+                </div>
+
+                <div class="bg-zinc-950/90 border border-green-500/20 p-4 rounded-2xl mb-3 flex items-center justify-between">
+                    <div>
+                        <span class="text-[10px] text-zinc-400 block mb-0.5">Bu Şarkıyı Dinleme Süren</span>
+                        <span id="stat-track-minutes" class="text-2xl font-extrabold text-green-400">~-- Dakika</span>
+                    </div>
+                    <span id="stat-track-duration-info" class="text-[11px] font-mono text-zinc-500">0:00 / çalım</span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-3 mb-6">
+                    <div class="bg-zinc-950/80 border border-zinc-800/80 p-3.5 rounded-2xl">
+                        <span class="text-[10px] text-zinc-400 block mb-1">Son 12 Ayda Dinlenme</span>
+                        <span id="stat-track-plays" class="text-xl font-extrabold text-white">-- Kez</span>
+                    </div>
+                    <div class="bg-zinc-950/80 border border-zinc-800/80 p-3.5 rounded-2xl">
+                        <span class="text-[10px] text-zinc-400 block mb-1">Tüm Şarkılardaki Payı</span>
+                        <span id="stat-track-share" class="text-xl font-extrabold text-green-400">%--</span>
+                    </div>
+                    <div onclick="openArtistTracksViewFromMain()" class="bg-zinc-950/80 border border-zinc-800/80 hover:border-green-500/50 p-3.5 rounded-2xl transition cursor-pointer group">
+                        <span class="text-[10px] text-zinc-400 group-hover:text-green-400 block mb-1 transition">Sanatçıdan Dinlenen ➔</span>
+                        <span id="stat-artist-tracks" class="text-xl font-extrabold text-white">-- Şarkı</span>
+                    </div>
+                    <div class="bg-zinc-950/80 border border-zinc-800/80 p-3.5 rounded-2xl">
+                        <span class="text-[10px] text-zinc-400 block mb-1">Sanatçı Dinleme Payı</span>
+                        <span id="stat-artist-share" class="text-xl font-extrabold text-green-400">%--</span>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2.5">
+                    <a id="btn-spotify-track" href="#" target="_blank" rel="noopener noreferrer" class="w-full bg-green-500 hover:bg-green-600 text-black font-bold text-xs py-3 rounded-full text-center transition shadow-lg">
+                        Şarkıyı Spotify'da Aç
+                    </a>
+                    <button type="button" onclick="openArtistTracksViewFromMain()" class="w-full bg-zinc-800 hover:bg-zinc-700 text-white font-semibold text-xs py-3 rounded-full text-center transition cursor-pointer">
+                        Sanatçı Profiline Git
+                    </button>
+                </div>
+            </div>
+
+            <!-- Görünüm 2: Sanatçının Dinlenen Şarkıları Listesi -->
+            <div id="modal-view-artist-tracks" class="hidden flex flex-col h-full">
+                <div class="flex justify-between items-center mb-4 pb-3 border-b border-zinc-800 shrink-0">
+                    <h3 id="artist-list-title" class="text-sm font-bold text-white truncate max-w-[260px]">Sanatçı Şarkıları</h3>
+                    <button onclick="closeTrackModal()" class="text-zinc-400 hover:text-white bg-zinc-800/80 w-7 h-7 rounded-full flex items-center justify-center text-xs transition cursor-pointer">✕</button>
+                </div>
+
+                <div id="artist-tracks-container" class="overflow-y-auto flex flex-col gap-2 pr-1 max-h-[60vh]"></div>
+            </div>
+
+            <!-- Görünüm 3: Yıllık İstatistikler (Şarkılar & Sanatçılar Sekmeli) -->
+            <div id="modal-view-yearly-stats" class="hidden flex flex-col h-full">
+                <div class="flex justify-between items-center mb-4 pb-3 border-b border-zinc-800 shrink-0">
+                    <h3 class="text-sm font-bold text-white">Yıllık Dinleme Sıralaması</h3>
+                    <button onclick="closeTrackModal()" class="text-zinc-400 hover:text-white bg-zinc-800/80 w-7 h-7 rounded-full flex items-center justify-center text-xs transition cursor-pointer">✕</button>
+                </div>
+
+                <div class="flex bg-zinc-950 p-1 rounded-xl mb-3 shrink-0">
+                    <button id="tab-btn-tracks" onclick="switchYearlyTab('tracks')" class="flex-1 py-2 text-xs font-bold rounded-lg bg-green-500 text-black transition cursor-pointer">Şarkılar</button>
+                    <button id="tab-btn-artists" onclick="switchYearlyTab('artists')" class="flex-1 py-2 text-xs font-bold rounded-lg text-zinc-400 hover:text-white transition cursor-pointer">Sanatçılar</button>
+                </div>
+
+                <div id="yearly-tab-content" class="overflow-y-auto flex flex-col gap-2 pr-1 max-h-[52vh]"></div>
+            </div>
+
+            <!-- Görünüm 4: Büyük Kullanıcı Profil Modalı -->
+            <div id="modal-view-user-profile" class="hidden flex flex-col">
+                <div class="flex justify-between items-center mb-6">
+                    <div class="flex items-center gap-4 min-w-0">
+                        <img id="modal-user-pfp" src="" class="w-16 h-16 rounded-full object-cover shrink-0 border border-zinc-700 shadow-lg">
+                        <div class="min-w-0">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-green-400 block mb-0.5">Profil</span>
+                            <h2 id="modal-user-name" class="text-base font-bold text-white truncate">--</h2>
+                            <p id="modal-user-subtitle" class="text-xs text-zinc-400 truncate">--</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <a id="modal-user-spotify-link" href="#" target="_blank" rel="noopener noreferrer" class="text-green-500 hover:text-green-400 transition bg-zinc-800/80 p-2 rounded-full">
+                            <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.6 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.599-.12-.42.18-.78.6-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.54.66.24 1.08zm1.44-3.3c-.301.42-.84.6-1.26.3-3.24-1.98-8.16-2.58-11.94-1.44-.48.149-1.02-.121-1.14-.6-.15-.48.12-1.02.6-1.14 4.2-1.26 9.6-.6 13.38 1.62.48.3.66.9.36 1.26zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.3c-.6.18-1.2-.18-1.38-.78-.18-.6.18-1.2.78-1.38 4.2-1.32 11.4-1.02 15.6 1.5.54.3.72 1.02.42 1.56-.3.54-1.02.72-1.56.42z"/></svg>
+                        </a>
+                        <button onclick="closeTrackModal()" class="text-zinc-400 hover:text-white bg-zinc-800/80 hover:bg-zinc-700 w-8 h-8 rounded-full flex items-center justify-center text-sm transition shrink-0 cursor-pointer">✕</button>
+                    </div>
+                </div>
+
+                <div class="bg-zinc-950/90 border border-zinc-800 p-4 rounded-3xl grid grid-cols-3 gap-3">
+                    <div class="bg-zinc-900/90 border border-zinc-800/80 p-3 rounded-2xl flex flex-col items-center text-center">
+                        <img id="profile-artist-img" src="" class="w-20 h-20 rounded-2xl object-cover shadow-md mb-2">
+                        <span class="text-[9px] text-zinc-400 font-semibold uppercase tracking-wider mb-0.5">Sanatçı</span>
+                        <h4 id="profile-artist-name" class="text-xs font-bold text-white truncate w-full">--</h4>
+                    </div>
+
+                    <div class="bg-zinc-900/90 border border-zinc-800/80 p-3 rounded-2xl flex flex-col items-center justify-center text-center">
+                        <div class="w-20 h-20 rounded-2xl bg-zinc-800/80 border border-zinc-700/50 flex items-center justify-center mb-2 p-2 shadow-inner">
+                            <span id="profile-top-genre" class="text-[11px] font-black text-green-400 uppercase tracking-tighter text-center leading-tight">--</span>
+                        </div>
+                        <span class="text-[9px] text-zinc-400 font-semibold uppercase tracking-wider mb-0.5">En Popüler Tür</span>
+                        <span class="text-xs font-bold text-white">Müzik Türü</span>
+                    </div>
+
+                    <div class="bg-zinc-900/90 border border-zinc-800/80 p-3 rounded-2xl flex flex-col items-center text-center">
+                        <img id="profile-track-img" src="" class="w-20 h-20 rounded-2xl object-cover shadow-md mb-2">
+                        <span class="text-[9px] text-zinc-400 font-semibold uppercase tracking-wider mb-0.5">Şarkı</span>
+                        <h4 id="profile-track-name" class="text-xs font-bold text-white truncate w-full">--</h4>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Görünüm 5: Günlük Isı Haritası / Bugün Çalınanlar Detay Modalı -->
+            <div id="modal-view-day-detail" class="hidden flex flex-col h-full">
+                <div class="flex justify-between items-center mb-4 pb-3 border-b border-zinc-800 shrink-0">
+                    <div>
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-green-400 block">Günlük Dinleme Kaydı</span>
+                        <h3 id="day-detail-title" class="text-base font-bold text-white">--</h3>
+                    </div>
+                    <button onclick="closeTrackModal()" class="text-zinc-400 hover:text-white bg-zinc-800/80 w-8 h-8 rounded-full flex items-center justify-center text-sm transition cursor-pointer">✕</button>
+                </div>
+
+                <!-- Süre ve Parça Sayısı Özeti -->
+                <div class="grid grid-cols-2 gap-3 mb-3 shrink-0">
+                    <div class="bg-zinc-950/90 border border-green-500/20 p-3 rounded-2xl flex flex-col justify-center">
+                        <span class="text-[10px] text-zinc-400 block mb-0.5">O Gün Toplam Dinleme</span>
+                        <span id="day-detail-minutes" class="text-xl font-extrabold text-green-400">-- Dakika</span>
+                    </div>
+                    <div class="bg-zinc-950/90 border border-zinc-800/20 p-3 rounded-2xl flex flex-col justify-center">
+                        <span class="text-[10px] text-zinc-400 block mb-0.5">Dinlenen Parça</span>
+                        <span id="day-detail-count" class="text-sm font-bold text-white font-mono">-- Şarkı</span>
+                    </div>
+                </div>
+
+                <!-- Bugünün Ruh Hali Analiz Kartı -->
+                <div class="bg-zinc-950/90 border border-zinc-800 p-3.5 rounded-2xl mb-3 shrink-0 flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-green-500/10 border border-green-500/30 flex items-center justify-center shrink-0 text-green-400 font-bold text-base" id="day-mood-emoji">🎧</div>
+                    <div class="min-w-0">
+                        <span class="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider block">Bugünün Ruh Hali</span>
+                        <h4 id="day-mood-title" class="text-xs font-bold text-white truncate">Analiz Ediliyor...</h4>
+                        <p id="day-mood-desc" class="text-[10px] text-zinc-400 truncate">Seçilen şarkıların tür yoğunluğuna göre belirlenir.</p>
+                    </div>
+                </div>
+
+                <!-- O Güne Özel Dinleme Saatleri Grafiği -->
+                <div class="bg-zinc-950/90 border border-zinc-800 p-3.5 rounded-2xl mb-3 shrink-0">
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider">O Günün Dinleme Saatleri</span>
+                        <span id="day-hour-label" class="text-[10px] text-green-400 font-mono">--</span>
+                    </div>
+                    <div id="day-hour-chart" class="flex items-end gap-[2px] h-14"></div>
+                    <div class="flex justify-between text-[9px] font-mono text-zinc-500 mt-1"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div>
+                </div>
+
+                <!-- O Gün Dinlenen Şarkılar Listesi -->
+                <div id="day-detail-tracks-list" class="overflow-y-auto flex flex-col gap-2 pr-1 max-h-[30vh]"></div>
+            </div>
+
+            <!-- Görünüm 6: "Nasıl Çalışır?" Açıklama Modalı -->
+            <div id="modal-view-how-it-works" class="hidden flex flex-col">
+                <div class="flex justify-between items-center mb-4 pb-3 border-b border-zinc-800">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-green-500 inline-block"></span>
+                        <h3 class="text-base font-bold text-white">Dinleme Süresi Nasıl Hesaplanır?</h3>
+                    </div>
+                    <button onclick="closeTrackModal()" class="text-zinc-400 hover:text-white bg-zinc-800/80 w-8 h-8 rounded-full flex items-center justify-center text-sm transition cursor-pointer">✕</button>
+                </div>
+
+                <div class="bg-zinc-950/80 border border-zinc-800/80 p-4 rounded-2xl text-xs text-zinc-300 leading-relaxed">
+                    <p>1 Ocak'tan itibaren ListenBrainz'e kaydedilen dinlemeler şarkı süreleriyle çarpılıp toplanır. Süresi bilinmeyen şarkılar için ortalama süre kullanılır.</p>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <div></div>
+
+    <script>
+        const CLIENT_ID = "9f72d6ce3735412fb8ebd78af904603e";
+        const REDIRECT_URI = window.location.origin + window.location.pathname;
+
+        // Spotify "localhost" ve file:// adreslerini kabul etmez
+        if (window.location.hostname === "localhost") {
+            window.location.replace(window.location.href.replace("//localhost", "//127.0.0.1"));
+        }
+        console.log("Spotify Redirect URI:", REDIRECT_URI);
+        const LISTENBRAINZ_USER = "Yiitt";
+
+        let playCounts = new Map();
+        let artistCounts = new Map();
+        let totalPlays = 0;
+        let averageSeconds = 210;
+        const norm = x => (x || "").toLocaleLowerCase("en-US").trim();
+        const keyOf = (artist, name) => norm(artist) + "|" + norm(name);
+        const playsOf = t => playCounts.get(keyOf(t.artists[0].name, t.name)) || 0;
+
+        let spotifyTracks = [], spotifyArtists = [];
+        const coverFixes = new Map();
+        const NO_COVER = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#27272a"/><text x="20" y="27" font-size="20" text-anchor="middle" fill="#a1a1aa">♪</text></svg>');
+
+        // Kapak yüklenemezse Spotify'dan al, o da olmazsa nota simgesi göster
+        document.addEventListener("error", async e => {
+            const img = e.target;
+            if (img.tagName !== "IMG") return;
+            const src = img.getAttribute("src");
+            if (src === NO_COVER) return;
+            img.src = NO_COVER;
+            const track = topTracksCache.find(t => t.album.images[0]?.url === src);
+            const id = track?.external_urls.spotify.match(/track[/:]([A-Za-z0-9]{22})/)?.[1];
+            if (!id) return;
+            if (!coverFixes.has(id)) {
+                coverFixes.set(id, fetch("https://api.spotify.com/v1/tracks/" + id, { headers: { Authorization: "Bearer " + localStorage.getItem("spotify_token") } })
+                    .then(r => r.ok ? r.json() : null)
+                    .then(d => d?.album.images[0]?.url)
+                    .catch(() => null));
+            }
+            const url = await coverFixes.get(id);
+            if (url) img.src = url;
+        }, true);
+
+        // En çok dinlenenler, profil ve takvim: hepsi kayıtlardan
+        function buildViews(all, durations, history) {
+            const tracks = new Map(), artists = new Map(), logs = {};
+            const cache = new Map();
+            const trackFor = ({ l, k, artist }) => {
+                let t = cache.get(k);
+                if (t) return t;
+                const m = l.track_metadata, info = m.additional_info || {}, map = m.mbid_mapping || {};
+                const sp = spotifyTracks.find(x => keyOf(x.artists[0].name, x.name) === k);
+                const cover = info.cover || (map.caa_id ? `https://coverartarchive.org/release/${map.caa_release_mbid}/${map.caa_id}-250.jpg` : "");
+                const link = info.spotify_id || info.origin_url || "https://open.spotify.com/search/" + encodeURIComponent(artist + " " + m.track_name);
+                t = sp || {
+                    id: k, name: m.track_name,
+                    artists: (info.artist_names || [artist]).map(name => ({ name })),
+                    album: { name: m.release_name || "", images: [{ url: cover || "missing-cover?" + encodeURIComponent(k) }] },
+                    duration_ms: (durations.get(k) || averageSeconds) * 1000,
+                    external_urls: { spotify: link }
+                };
+                cache.set(k, t);
+                return t;
+            };
+            for (const item of all) {
+                const { l, k, artist } = item;
+                const t = trackFor(item);
+                tracks.set(k, t);
+                const a = norm(artist);
+                if (!artists.has(a)) {
+                    const sp = spotifyArtists.find(x => norm(x.name) === a);
+                    artists.set(a, sp || { name: artist, images: t.album.images, genres: [], external_urls: { spotify: "https://open.spotify.com/search/" + encodeURIComponent(artist) } });
+                }
+                const d = new Date(l.listened_at * 1000);
+                const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                logs[day] = logs[day] || { totalMs: 0, tracks: [] };
+                logs[day].totalMs += t.duration_ms;
+                logs[day].tracks.push({
+                    id: t.id,
+                    name: t.name,
+                    artist: t.artists.map(x => x.name).join(", "),
+                    cover: t.album.images[0]?.url || "",
+                    durationMs: t.duration_ms,
+                    url: t.external_urls.spotify,
+                    listenedAt: l.listened_at
+                });
+            }
+            dailyListeningLogs = logs;
+            topTracksCache = [...tracks.values()].sort((x, y) => playsOf(y) - playsOf(x));
+            topArtistsCache = [...artists.values()].sort((x, y) => artistCounts.get(norm(y.name)) - artistCounts.get(norm(x.name)));
+
+            const track = topTracksCache[0], artist = topArtistsCache[0];
+            const label = artist ? `${artist.name} Fanı` : "--";
+            document.getElementById("user-fan-label").innerText = label;
+            document.getElementById("modal-user-subtitle").innerText = label;
+            document.getElementById("profile-artist-img").src = artist?.images?.[0]?.url || "";
+            document.getElementById("profile-artist-name").innerText = artist?.name || "--";
+            document.getElementById("profile-top-genre").innerText = artist?.genres?.[0] || "--";
+            document.getElementById("profile-track-img").src = track?.album.images[0]?.url || "";
+            document.getElementById("profile-track-name").innerText = track?.name || "--";
+            renderHeatmapGrid();
+            renderMiddle(all, tracks);
+            monthData = { history, trackFor };
+            renderMonth();
+            renderWeek();
+        }
+
+        function formatTodayHeaderDate(d) {
+            return d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" });
+        }
+
+        function renderMiddle(all, tracks) {
+            const el = id => document.getElementById(id);
+            const column = el("middle-column");
+            column.classList.remove("hidden");
+            column.classList.add("flex");
+
+            const key = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const now = new Date(), yesterday = new Date(now);
+            yesterday.setDate(now.getDate() - 1);
+            const minutesOn = d => Math.round((dailyListeningLogs[key(d)]?.totalMs || 0) / 60000);
+            const today = minutesOn(now), difference = today - minutesOn(yesterday);
+            el("today-minutes").textContent = `${today} dk`;
+            el("today-compare").textContent = difference === 0 ? "Dünle aynı" : `Düne göre ${Math.abs(difference)} dk ${difference > 0 ? "fazla ▲" : "az ▼"}`;
+
+            // Son Çalınanlar: sadece bugün 00:00'dan itibaren, ilk 5
+            const todayKey = key(now);
+            const todayItems = all.filter(({ l }) => key(new Date(l.listened_at * 1000)) === todayKey);
+
+            // Orta grafik: SADECE bugün ve şu anki saate kadar (gelecek saatler gösterilmez)
+            const currentHour = now.getHours();
+            const hours = Array(24).fill(0), counts = new Map();
+            for (const { l, k } of todayItems) {
+                const h = new Date(l.listened_at * 1000).getHours();
+                if (h <= currentHour) hours[h]++;
+                counts.set(k, (counts.get(k) || 0) + 1);
+            }
+            const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+            el("today-top").textContent = top ? `En çok: ${tracks.get(top[0]).name} (${top[1]} kez)` : "Bugün henüz kayıt yok";
+            el("today-top").style.cursor = top ? "pointer" : "default";
+            el("today-top").onclick = top ? () => openTrackModal(tracks.get(top[0])) : null;
+
+            const max = Math.max(...hours);
+            el("hour-chart").innerHTML = hours.map((n, h) => {
+                const isFuture = h > currentHour;
+                const isCurrent = h === currentHour;
+                const tipText = isFuture
+                    ? `${String(h).padStart(2, "0")}:00 - ${String(h).padStart(2, "0")}:59 • Henüz gelmedi`
+                    : `${String(h).padStart(2, "0")}:00 - ${String(h).padStart(2, "0")}:59 • ${n} dinleme${isCurrent ? " (şu an)" : ""}`;
+                const barClass = isFuture
+                    ? "bg-zinc-900/40"
+                    : isCurrent
+                        ? "bg-amber-400"
+                        : n && n === max
+                            ? "bg-green-400"
+                            : n
+                                ? "bg-green-800"
+                                : "bg-zinc-800/40";
+                const barHeight = isFuture ? 0 : (n ? Math.max(10, n / max * 100) : 3);
+                return `<div data-tip="${tipText}" class="flex-1 h-full flex items-end ${isFuture ? "opacity-30 cursor-default" : "hover:bg-zinc-800 rounded-t cursor-pointer"} ${isCurrent ? "bg-amber-400/20 ring-1 ring-amber-400" : ""}"><div class="w-full rounded-t ${barClass}" style="height:${barHeight}%"></div></div>`;
+            }).join("");
+            [...el("hour-chart").children].forEach((bar, h) => {
+                if (h <= currentHour) bar.onclick = () => openHourModal(h, todayItems, tracks);
+            });
+            el("hour-label").textContent = max
+                ? `Bugün en çok saat ${String(hours.indexOf(max)).padStart(2, "0")}:00 civarında dinledin`
+                : "Bugün henüz dinleme kaydı yok";
+            el("hour-label").textContent += ` • Sarı: şu anki saat (${String(currentHour).padStart(2, "0")}:00)`;
+
+            // Üstte bugünün tarihi ve günü
+            el("today-date-label").textContent = formatTodayHeaderDate(now);
+
+            // Son Çalınanlar: sadece bugün 00:00'dan itibaren, ilk 5
+            const list = el("recent-list");
+            list.innerHTML = "";
+            if (todayItems.length === 0) {
+                list.innerHTML = `<p class="text-xs text-zinc-500 py-2">Bugün 00:00'dan itibaren henüz şarkı kaydı yok.</p>`;
+            } else {
+                for (const { l, k } of todayItems.slice(0, 5)) {
+                    const track = tracks.get(k);
+                    const row = document.createElement("button");
+                    row.type = "button";
+                    row.className = "flex items-center gap-3 text-left w-full rounded-lg p-1 hover:bg-zinc-800 cursor-pointer";
+                    row.innerHTML = `<img class="w-9 h-9 rounded-lg object-cover shrink-0"><span class="flex-1 min-w-0 text-xs font-bold text-white truncate"></span><span class="text-[11px] font-mono text-green-400 shrink-0"></span>`;
+                    row.querySelector("img").src = track.album.images[0]?.url || NO_COVER;
+                    const [name, time] = row.querySelectorAll("span");
+                    name.textContent = `${track.name} • ${track.artists[0].name}`;
+                    time.textContent = new Date(l.listened_at * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+                    row.onclick = e => { e.stopPropagation(); openTrackModal(track); };
+                    list.appendChild(row);
+                }
+            }
+        }
+
+        // Son Çalınanlar kartına tıklayınca bugünün 00:00'dan itibaren tüm şarkılarını aç
+        function openTodayPlayedModal() {
+            const now = new Date();
+            const dateKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+            const formattedDateTr = formatTodayHeaderDate(now);
+            const day = dailyListeningLogs[dateKey];
+            const dayStats = day
+                ? { isFuture: false, minutes: Math.max(1, Math.round(day.totalMs / 60000)), tracks: day.tracks }
+                : { isFuture: false, minutes: 0, tracks: [] };
+            openDayDetailModal(formattedDateTr, dayStats);
+        }
+
+        // Grafiklerin üzerinde fareyi takip eden bilgi kutusu
+        const tip = document.createElement("div");
+        tip.style.cssText = "position:fixed;z-index:100;pointer-events:none;display:none;background:#09090b;color:#fff;border:1px solid #3f3f46;border-radius:8px;padding:6px 10px;font-size:11px;white-space:nowrap";
+        document.addEventListener("mousemove", e => {
+            if (!tip.isConnected) document.body.appendChild(tip);
+            const target = e.target.closest("#hour-chart [data-tip], #day-hour-chart [data-tip], #heatmap-grid button");
+            if (!target) return tip.style.display = "none";
+            if (target.title) { target.dataset.tip = target.title; target.removeAttribute("title"); }
+            tip.textContent = target.dataset.tip;
+            tip.style.display = "block";
+            tip.style.left = Math.min(e.clientX + 12, innerWidth - tip.offsetWidth - 8) + "px";
+            tip.style.top = (e.clientY - tip.offsetHeight - 10) + "px";
+        });
+
+        // Seçilen saatte dinlenen şarkıların listesi
+        function openHourModal(hour, all, tracks) {
+            const counts = new Map();
+            for (const { l, k } of all) {
+                if (new Date(l.listened_at * 1000).getHours() === hour) counts.set(k, (counts.get(k) || 0) + 1);
+            }
+            const h = String(hour).padStart(2, "0");
+            document.getElementById("artist-list-title").textContent = `${h}:00 - ${h}:59 arası dinlediklerin`;
+
+            const container = document.getElementById("artist-tracks-container");
+            container.innerHTML = counts.size ? "" : `<p class="text-zinc-400 text-xs text-center py-6">Bu saatte kayıt yok.</p>`;
+            for (const [k, n] of [...counts].sort((a, b) => b[1] - a[1])) {
+                const track = tracks.get(k);
+                const row = document.createElement("button");
+                row.type = "button";
+                row.className = "flex items-center gap-3 text-left w-full shrink-0 p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/60 hover:border-green-500/50 cursor-pointer";
+                row.innerHTML = `<img class="w-10 h-10 rounded-lg object-cover shrink-0"><div class="flex-1 min-w-0"><div class="text-xs font-bold text-white truncate"></div><div class="text-[10px] text-zinc-400 truncate"></div></div><span class="text-xs font-semibold text-green-400 font-mono shrink-0">${n} Kez</span>`;
+                row.querySelector("img").src = track.album.images[0]?.url || NO_COVER;
+                const [name, artist] = row.querySelectorAll("div > div");
+                name.textContent = track.name;
+                artist.textContent = track.artists.map(a => a.name).join(", ");
+                row.onclick = () => openTrackModal(track);
+                container.appendChild(row);
+            }
+
+            for (const view of document.querySelectorAll('[id^="modal-view-"]')) view.classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.remove("hidden");
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => modal.classList.remove("opacity-0"), 10);
+        }
+
+        let rawListens = [], liveListens = new Map();
+        let loadedOnce = false, loading = false, lastSignature = "";
+        let monthData = null, monthOffset = 0, weekOffset = 0;
+
+        const artistOf = l => l.track_metadata.additional_info?.artist_names?.[0] || l.track_metadata.artist_name;
+        const listenKey = l => keyOf(artistOf(l), l.track_metadata.track_name);
+
+        async function fetchListenBrainz(from) {
+            const newest = loadedOnce && rawListens.length ? rawListens[0].listened_at - 3600 : from;
+            const found = [];
+            let maxTs = Math.floor(Date.now() / 1000) + 1;
+            while (maxTs > newest) {
+                const res = await fetch(`https://api.listenbrainz.org/1/user/${encodeURIComponent(LISTENBRAINZ_USER)}/listens?count=100&max_ts=${maxTs}`, { signal: AbortSignal.timeout(20000) });
+                if (!res.ok) throw new Error("ListenBrainz hatası " + res.status);
+                const listens = (await res.json()).payload.listens;
+                if (!listens.length) break;
+                found.push(...listens);
+                maxTs = listens[listens.length - 1].listened_at;
+            }
+            const merged = new Map();
+            for (const l of [...found, ...rawListens]) merged.set(l.listened_at + "|" + listenKey(l), l);
+            rawListens = [...merged.values()].filter(l => l.listened_at >= from).sort((x, y) => y.listened_at - x.listened_at);
+            loadedOnce = true;
+        }
+
+        // ListenBrainz gecikse bile biten şarkı hemen görünsün
+        async function fetchSpotifyRecent() {
+            try {
+                const res = await fetch("https://api.spotify.com/v1/me/player/recently-played?limit=50", {
+                    headers: { Authorization: "Bearer " + localStorage.getItem("spotify_token") }
+                });
+                if (!res.ok) return;
+                for (const { track, played_at } of (await res.json()).items || []) {
+                    liveListens.set(played_at, {
+                        listened_at: Math.floor(Date.parse(played_at) / 1000),
+                        track_metadata: {
+                            track_name: track.name, artist_name: track.artists[0].name, release_name: track.album.name,
+                            additional_info: { artist_names: track.artists.map(a => a.name), duration_ms: track.duration_ms, spotify_id: track.external_urls.spotify, cover: track.album.images[0]?.url }
+                        }
+                    });
+                }
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function loadListens() {
+            if (loading) return;
+            loading = true;
+            const set = (id, text) => document.getElementById(id).innerText = text;
+            document.getElementById("yearly-stats-card").classList.remove("hidden");
+            try {
+                if (!loadedOnce) set("yearly-days-val", "Yükleniyor...");
+                const now = new Date();
+                const yearStart = Math.floor(new Date(now.getFullYear(), 0, 1) / 1000);
+                // Önceki aylar için son 12 ay alınır
+                const from = Math.floor(new Date(now.getFullYear(), now.getMonth() - 11, 1) / 1000);
+                let problem = "";
+                await Promise.all([
+                    fetchListenBrainz(from).catch(e => { console.error("ListenBrainz:", e); problem = e.message; }),
+                    fetchSpotifyRecent()
+                ]);
+
+                const extra = [...liveListens.values()].filter(x => x.listened_at >= from &&
+                    !rawListens.some(l => Math.abs(l.listened_at - x.listened_at) <= 90 && listenKey(l) === listenKey(x)));
+                const history = [...rawListens, ...extra].sort((x, y) => y.listened_at - x.listened_at)
+                    .map(l => ({ l, k: listenKey(l), artist: artistOf(l) }));
+
+                const signature = `${history.length}|${history[0]?.l.listened_at}|${now.toDateString()} ${now.getHours()}|${problem}`;
+                if (signature === lastSignature) return;
+
+                const plays = new Map(), artists = new Map(), durations = new Map();
+                for (const t of spotifyTracks) durations.set(keyOf(t.artists[0].name, t.name), t.duration_ms / 1000);
+                for (const { l, k } of history) {
+                    const info = l.track_metadata.additional_info || {};
+                    const sec = info.duration_ms / 1000 || Number(info.duration);
+                    if (sec > 0) durations.set(k, sec);
+                }
+                const all = history.filter(x => x.l.listened_at >= yearStart);
+                for (const { k, artist } of all) {
+                    plays.set(k, (plays.get(k) || 0) + 1);
+                    artists.set(norm(artist), (artists.get(norm(artist)) || 0) + 1);
+                }
+                playCounts = plays; artistCounts = artists; totalPlays = all.length;
+
+                let seconds = 0, known = 0;
+                for (const [k, n] of plays) {
+                    if (durations.has(k)) { seconds += durations.get(k) * n; known += n; }
+                }
+                averageSeconds = known ? seconds / known : 210;
+                seconds += (totalPlays - known) * averageSeconds;
+
+                buildViews(all, durations, history);
+                const minutes = Math.round(seconds / 60);
+                set("yearly-minutes-val", minutes.toLocaleString("tr-TR"));
+                set("yearly-days-val", `${(minutes / 1440).toFixed(1)} Gün`);
+                set("yearly-hours-val", `${Math.floor(minutes / 60).toLocaleString("tr-TR")} Saat`);
+                if (problem) {
+                    set("yearly-days-val", "ListenBrainz'e ulaşılamadı");
+                    set("yearly-hours-val", "Yalnızca son çalınanlar");
+                    lastSignature = "";
+                } else {
+                    lastSignature = signature;
+                }
+                console.log(`ListenBrainz: ${totalPlays} dinleme, ${known} tanesinin süresi biliniyor`);
+            } catch (e) {
+                console.error(e);
+                set("yearly-days-val", "Veri alınamadı");
+                set("yearly-hours-val", e.message);
+            } finally {
+                loading = false;
+            }
+        }
+
+        function changeMonth(step) {
+            monthOffset = Math.max(-11, Math.min(0, monthOffset + step));
+            renderMonth();
+        }
+
+        function renderMonth() {
+            if (!monthData) return;
+            const el = id => document.getElementById(id);
+            const now = new Date();
+            const month = new Date(now.getFullYear(), now.getMonth() + monthOffset, 1);
+            const listens = monthData.history.filter(({ l }) => {
+                const d = new Date(l.listened_at * 1000);
+                return d.getFullYear() === month.getFullYear() && d.getMonth() === month.getMonth();
+            });
+            const counts = new Map(), artists = new Map();
+            let ms = 0;
+            for (const item of listens) {
+                counts.set(item.k, (counts.get(item.k) || 0) + 1);
+                artists.set(item.artist, (artists.get(item.artist) || 0) + 1);
+                ms += monthData.trackFor(item).duration_ms;
+            }
+            const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+            const track = top && monthData.trackFor(listens.find(x => x.k === top[0]));
+            const topArtist = [...artists].sort((a, b) => b[1] - a[1])[0];
+
+            el("month-name").textContent = month.toLocaleDateString("tr-TR", { month: "long", year: "numeric" });
+            el("month-cover").src = track ? track.album.images[0]?.url || NO_COVER : NO_COVER;
+            el("month-title").textContent = track ? track.name : "Bu ay için kayıt yok";
+            el("month-artist").textContent = track ? track.artists.map(a => a.name).join(", ") : "";
+            el("month-count").textContent = top ? `${top[1]} Kez` : "";
+            el("month-stats").textContent = top ? `${listens.length} dinleme • ${Math.round(ms / 60000).toLocaleString("tr-TR")} dk • En çok: ${topArtist[0]}` : "";
+            el("month-track").onclick = track ? () => openTrackModal(track) : null;
+            el("month-prev").disabled = monthOffset <= -11;
+            el("month-next").disabled = monthOffset >= 0;
+        }
+
+        function changeWeek(step) {
+            weekOffset = Math.max(-51, Math.min(0, weekOffset + step));
+            renderWeek();
+        }
+
+        function renderWeek() {
+            if (!monthData) return;
+            const el = id => document.getElementById(id);
+            const now = new Date();
+            const dayOfWeek = (now.getDay() + 6) % 7; // Pazartesi = 0
+            const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - dayOfWeek + weekOffset * 7, 0, 0, 0);
+            const weekEnd = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 6, 23, 59, 59);
+            const startTs = Math.floor(weekStart.getTime() / 1000);
+            const endTs = Math.floor(weekEnd.getTime() / 1000);
+
+            const listens = monthData.history.filter(({ l }) => l.listened_at >= startTs && l.listened_at <= endTs);
+            const counts = new Map(), artists = new Map();
+            let ms = 0;
+            for (const item of listens) {
+                counts.set(item.k, (counts.get(item.k) || 0) + 1);
+                artists.set(item.artist, (artists.get(item.artist) || 0) + 1);
+                ms += monthData.trackFor(item).duration_ms;
+            }
+            const top = [...counts].sort((a, b) => b[1] - a[1])[0];
+            const track = top && monthData.trackFor(listens.find(x => x.k === top[0]));
+            const topArtist = [...artists].sort((a, b) => b[1] - a[1])[0];
+
+            const fmt = d => `${d.getDate()} ${MONTH_NAMES_TR[d.getMonth()].slice(0, 3)}`;
+            el("week-name").textContent = weekOffset === 0 ? "Bu Hafta" : `${fmt(weekStart)} - ${fmt(weekEnd)}`;
+            el("week-cover").src = track ? track.album.images[0]?.url || NO_COVER : NO_COVER;
+            el("week-title").textContent = track ? track.name : "Bu hafta kayıt yok";
+            el("week-artist").textContent = track ? track.artists.map(a => a.name).join(", ") : "";
+            el("week-count").textContent = top ? `${top[1]} Kez` : "";
+            el("week-stats").textContent = top ? `${listens.length} dinleme • ${Math.round(ms / 60000).toLocaleString("tr-TR")} dk • En çok: ${topArtist[0]}` : "";
+            el("week-track").onclick = track ? () => openTrackModal(track) : null;
+            el("week-prev").disabled = weekOffset <= -51;
+            el("week-next").disabled = weekOffset >= 0;
+        }
+
+        const SCOPES = "user-read-private user-read-email user-read-playback-state user-read-currently-playing user-read-recently-played user-top-read";
+
+        let currentProgressMs = 0;
+        let currentDurationMs = 0;
+        let isTrackPlaying = false;
+        let currentTrackId = null;
+        let currentTrackData = null; 
+        let inspectedTrackData = null; 
+        let topTracksCache = []; 
+        let topArtistsCache = []; 
+        let userProfileData = null;
+        let progressInterval = null;
+        let activeBgLayer = 1;
+        let hasDisplayedTrack = false;
+
+        let currentYearlyTab = 'tracks';
+        let yearlyLimit = 10;
+
+        let dailyListeningLogs = {};
+        let selectedHeatmapYearMonth = "";
+
+        const MONTH_NAMES_TR = [
+            "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+            "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+        ];
+
+        function formatTime(ms) {
+            const totalSeconds = Math.floor(ms / 1000);
+            const minutes = Math.floor(totalSeconds / 60);
+            const seconds = totalSeconds % 60;
+            return `${minutes}:${seconds < 10 ? '0' : ''}${seconds}`;
+        }
+
+        function generateRandomString(length) {
+            const possible = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+            const values = crypto.getRandomValues(new Uint8Array(length));
+            return values.reduce((acc, x) => acc + possible[x % possible.length], "");
+        }
+
+        async function sha256(plain) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(plain);
+            return window.crypto.subtle.digest('SHA-256', data);
+        }
+
+        function base64encode(input) {
+            return btoa(String.fromCharCode(...new Uint8Array(input)))
+                .replace(/=/g, '')
+                .replace(/\+/g, '-')
+                .replace(/\//g, '_');
+        }
+
+        async function loginWithSpotify() {
+            const codeVerifier = generateRandomString(64);
+            localStorage.setItem('code_verifier', codeVerifier);
+
+            const hashed = await sha256(codeVerifier);
+            const codeChallenge = base64encode(hashed);
+
+            const authUrl = new URL("https://accounts.spotify.com/authorize");
+            authUrl.search = new URLSearchParams({
+                response_type: 'code',
+                client_id: CLIENT_ID,
+                scope: SCOPES,
+                code_challenge_method: 'S256',
+                code_challenge: codeChallenge,
+                redirect_uri: REDIRECT_URI,
+            }).toString();
+
+            window.location.href = authUrl.toString();
+        }
+
+        async function exchangeCodeForToken(code) {
+            const codeVerifier = localStorage.getItem('code_verifier');
+            const response = await fetch("https://accounts.spotify.com/api/token", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: new URLSearchParams({
+                    client_id: CLIENT_ID,
+                    grant_type: 'authorization_code',
+                    code: code,
+                    redirect_uri: REDIRECT_URI,
+                    code_verifier: codeVerifier,
+                }),
+            });
+
+            const data = await response.json();
+            if (data.access_token) {
+                localStorage.setItem('spotify_token', data.access_token);
+                window.history.replaceState({}, document.title, REDIRECT_URI);
+                startPlayer(data.access_token);
+            }
+        }
+
+        window.onload = async function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const code = urlParams.get('code');
+
+            if (code) {
+                await exchangeCodeForToken(code);
+                return;
+            }
+
+            const token = localStorage.getItem("spotify_token");
+            if (token) {
+                startPlayer(token);
+            } else {
+                initLoginView();
+            }
+        };
+
+        function initLoginView() {
+            const mainCard = document.getElementById("main-card");
+            mainCard.onclick = null;
+            mainCard.classList.remove("cursor-pointer");
+
+            const yearlyCard = document.getElementById("yearly-stats-card");
+            yearlyCard.onclick = null;
+            yearlyCard.classList.remove("cursor-pointer");
+            yearlyCard.classList.add("hidden");
+
+            const profileCard = document.getElementById("user-profile-card");
+            profileCard.onclick = null;
+            profileCard.classList.remove("cursor-pointer");
+            profileCard.classList.add("hidden");
+
+            document.getElementById("heatmap-card").classList.add("hidden");
+
+            const header = document.getElementById("card-header");
+            header.className = "flex justify-center items-center mb-2 pt-2";
+            header.innerHTML = `
+                <div class="text-center">
+                    <h1 class="text-4xl font-mogra tracking-wide text-green-500 mb-1">STATIFY</h1>
+                    <p class="text-zinc-400 text-xs font-medium">Statify'a Hoş Geldiniz</p>
+                </div>
+            `;
+
+            document.getElementById("content").innerHTML = `
+                <div class="w-full pt-2 pb-1">
+                    <button onclick="loginWithSpotify()" class="w-full bg-green-500 hover:bg-green-600 text-black font-bold text-xs py-3 rounded-full transition shadow-lg cursor-pointer">
+                        Spotify ile Bağlan
+                    </button>
+                </div>
+            `;
+        }
+
+        function startPlayer(token) {
+            const mainCard = document.getElementById("main-card");
+            mainCard.onclick = () => openTrackModal(currentTrackData);
+            mainCard.classList.add("cursor-pointer");
+
+            const yearlyCard = document.getElementById("yearly-stats-card");
+            yearlyCard.onclick = openYearlyStatsModal;
+            yearlyCard.classList.add("cursor-pointer");
+
+            const profileCard = document.getElementById("user-profile-card");
+            profileCard.onclick = openUserProfileModal;
+            profileCard.classList.add("cursor-pointer");
+
+            const header = document.getElementById("card-header");
+            header.className = "flex justify-between items-center mb-4";
+            header.innerHTML = `
+                <h1 class="text-base font-bold tracking-wider text-green-500 font-mogra">STATIFY</h1>
+                <button onclick="event.stopPropagation(); logout();" id="top-logout-btn" class="text-[10px] text-zinc-400 hover:text-white transition">Bağlantıyı Kes</button>
+            `;
+
+            document.getElementById("content").innerHTML = `
+                <div id="player" class="w-full">
+                    <p class="text-zinc-400 text-xs py-4 text-center">Yükleniyor...</p>
+                </div>
+            `;
+
+            initHeatmapMonthSelector();
+            fetchUserProfile(token);
+            fetchRecentHistoryForHeatmap(token);
+            fetchYearlyAnalytics(token);
+            fetchNowPlaying(token);
+            setInterval(() => fetchNowPlaying(token), 5000);
+
+            if (progressInterval) clearInterval(progressInterval);
+            progressInterval = setInterval(() => {
+                if (isTrackPlaying && currentProgressMs < currentDurationMs) {
+                    currentProgressMs += 1000;
+                    updateProgressBarUI();
+                }
+            }, 1000);
+        }
+
+        function initHeatmapMonthSelector() {
+            const select = document.getElementById("heatmap-month-select");
+            select.innerHTML = "";
+            const now = new Date();
+
+            for (let i = 0; i < 12; i++) {
+                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+                const label = `${MONTH_NAMES_TR[d.getMonth()]} ${d.getFullYear()}`;
+                const opt = document.createElement("option");
+                opt.value = ym;
+                opt.innerText = label;
+                select.appendChild(opt);
+            }
+
+            selectedHeatmapYearMonth = select.value;
+            document.getElementById("heatmap-card").classList.remove("hidden");
+            renderHeatmapGrid();
+        }
+
+        function onHeatmapMonthChange() {
+            selectedHeatmapYearMonth = document.getElementById("heatmap-month-select").value;
+            renderHeatmapGrid();
+        }
+
+        // Takvim yalnızca ListenBrainz kayıtlarından doldurulur (buildViews)
+        async function fetchRecentHistoryForHeatmap() {}
+        function recordTrackToDailyLog() { setTimeout(loadListens, 3000); }
+
+        function getDayData(dateKey) {
+            const day = dailyListeningLogs[dateKey];
+            if (!day) return { isFuture: true, minutes: 0, tracks: [] };
+            return { isFuture: false, minutes: Math.max(1, Math.round(day.totalMs / 60000)), tracks: day.tracks };
+        }
+
+        // Günlük Şarkı Listesine Göre Akıllı Ruh Hali Hesaplayıcı
+        function calculateDayMood(tracks) {
+            if (!tracks || tracks.length === 0) {
+                return { emoji: "💤", title: "Sessiz Gün", desc: "Bu tarihte herhangi bir müzik hareketi görünmüyor." };
+            }
+
+            const count = tracks.length;
+            const sampleName = tracks[0].name.toLowerCase();
+
+            if (count > 10) {
+                return { emoji: "⚡", title: "Yüksek Enerjili / Maraton", desc: `${count} parça ile gün boyunca kulaklık kulaktaydı!` };
+            } else if (sampleName.includes("remix") || sampleName.includes("club") || sampleName.includes("bass")) {
+                return { emoji: "🔥", title: "Kritik & Hareketli", desc: "Tempolu ritimler ve bas odaklı parçalar öne çıkıyor." };
+            } else if (count < 4) {
+                return { emoji: "🌙", title: "Sakin & Akışta", desc: "Hafif ve odaklanma amaçlı dinleme tercih edilmiş." };
+            } else {
+                return { emoji: "🎸", title: "Dengeli & Odaklanmış", desc: `Favori sanatçılarından oluşan keyifli bir seçki.` };
+            }
+        }
+
+        function renderHeatmapGrid() {
+            const grid = document.getElementById("heatmap-grid");
+            if (!grid || !selectedHeatmapYearMonth) return;
+
+            grid.innerHTML = "";
+            const [yearStr, monthStr] = selectedHeatmapYearMonth.split("-");
+            const year = parseInt(yearStr, 10);
+            const monthIndex = parseInt(monthStr, 10) - 1;
+
+            const daysInMonth = new Date(year, monthIndex + 1, 0).getDate();
+            let firstDayOfWeek = new Date(year, monthIndex, 1).getDay();
+            firstDayOfWeek = (firstDayOfWeek === 0) ? 6 : firstDayOfWeek - 1;
+
+            for (let empty = 0; empty < firstDayOfWeek; empty++) {
+                const blank = document.createElement("div");
+                blank.className = "aspect-square rounded-md bg-transparent";
+                grid.appendChild(blank);
+            }
+
+            let monthTotalMinutes = 0;
+            let monthTotalSongs = 0;
+
+            for (let day = 1; day <= daysInMonth; day++) {
+                const dateKey = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+                const formattedDateTr = `${day} ${MONTH_NAMES_TR[monthIndex]} ${year}`;
+                const dayStats = getDayData(dateKey, day, year, monthIndex);
+
+                if (!dayStats.isFuture) {
+                    monthTotalMinutes += dayStats.minutes;
+                    monthTotalSongs += dayStats.tracks.length;
+                }
+
+                let colorClass = "bg-zinc-800/70 hover:border-zinc-500 text-zinc-500";
+                if (dayStats.isFuture) {
+                    colorClass = "bg-zinc-950/50 border-zinc-900 text-zinc-700 cursor-default";
+                } else if (dayStats.minutes > 0 && dayStats.minutes <= 15) {
+                    colorClass = "bg-green-950 border-green-800/60 hover:border-green-400 text-green-300";
+                } else if (dayStats.minutes > 15 && dayStats.minutes <= 35) {
+                    colorClass = "bg-green-700 border-green-600 hover:border-white text-white";
+                } else if (dayStats.minutes > 35 && dayStats.minutes <= 55) {
+                    colorClass = "bg-green-500 border-green-400 hover:border-white text-black font-bold";
+                } else if (dayStats.minutes > 55) {
+                    colorClass = "bg-green-400 border-green-300 hover:border-white text-black font-extrabold shadow-[0_0_8px_rgba(74,222,128,0.4)]";
+                }
+
+                const cell = document.createElement("button");
+                cell.type = "button";
+                cell.className = `aspect-square rounded-md border border-transparent flex items-center justify-center text-[10px] font-mono transition ${dayStats.isFuture ? '' : 'cursor-pointer'} ${colorClass}`;
+                cell.innerText = day;
+
+                if (!dayStats.isFuture) {
+                    cell.title = `${formattedDateTr}: ${dayStats.tracks.length} şarkı (~${dayStats.minutes} dk)`;
+                    cell.onclick = () => openDayDetailModal(formattedDateTr, dayStats);
+                } else {
+                    cell.title = `${formattedDateTr} (Kayıt yok)`;
+                }
+
+                grid.appendChild(cell);
+            }
+
+            document.getElementById("heatmap-month-summary").innerText = `${monthTotalSongs} şarkı • ~${monthTotalMinutes.toLocaleString('tr-TR')} dk`;
+        }
+
+        function openDayDetailModal(formattedDateTr, dayStats) {
+            document.getElementById("modal-view-main").classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.add("hidden");
+            document.getElementById("modal-view-yearly-stats").classList.add("hidden");
+            document.getElementById("modal-view-user-profile").classList.add("hidden");
+            document.getElementById("modal-view-how-it-works").classList.add("hidden");
+            document.getElementById("modal-view-day-detail").classList.remove("hidden");
+
+            document.getElementById("day-detail-title").innerText = formattedDateTr;
+            document.getElementById("day-detail-minutes").innerText = `~${dayStats.minutes} Dakika`;
+            document.getElementById("day-detail-count").innerText = `${dayStats.tracks.length} Şarkı`;
+
+            const mood = calculateDayMood(dayStats.tracks);
+            document.getElementById("day-mood-emoji").innerText = mood.emoji;
+            document.getElementById("day-mood-title").innerText = mood.title;
+            document.getElementById("day-mood-desc").innerText = mood.desc;
+
+            // O güne özel saatlik grafik (gelecek saatler boş kalır)
+            const dayHours = Array(24).fill(0);
+            for (const t of dayStats.tracks) {
+                if (t.listenedAt) {
+                    const h = new Date(t.listenedAt * 1000).getHours();
+                    dayHours[h]++;
+                }
+            }
+            const dayMax = Math.max(...dayHours);
+            const dayChart = document.getElementById("day-hour-chart");
+            const dayHourLabel = document.getElementById("day-hour-label");
+            if (dayChart && dayHourLabel) {
+                dayChart.innerHTML = dayHours.map((n, h) =>
+                    `<div data-tip="${String(h).padStart(2, "0")}:00 - ${String(h).padStart(2, "0")}:59 • ${n} dinleme" class="flex-1 h-full flex items-end rounded-t ${n ? "hover:bg-zinc-800" : ""}"><div class="w-full rounded-t ${n && n === dayMax ? "bg-green-400" : n ? "bg-green-800" : "bg-zinc-800/40"}" style="height:${n ? Math.max(12, n / dayMax * 100) : 4}%"></div></div>`
+                ).join("");
+                dayHourLabel.innerText = dayMax ? `Zirve: ${String(dayHours.indexOf(dayMax)).padStart(2, "0")}:00 (${dayMax} şarkı)` : "Kayıt yok";
+            }
+
+            const listContainer = document.getElementById("day-detail-tracks-list");
+            listContainer.innerHTML = "";
+
+            if (dayStats.tracks.length === 0) {
+                listContainer.innerHTML = `<p class="text-zinc-400 text-xs text-center py-8">Bu tarihte dinlenen şarkı kaydı bulunmuyor.</p>`;
+            } else {
+                dayStats.tracks.forEach((t, idx) => {
+                    const row = document.createElement("div");
+                    const timeStr = t.listenedAt
+                        ? new Date(t.listenedAt * 1000).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })
+                        : formatTime(t.durationMs);
+                    row.className = "flex items-center justify-between p-2.5 rounded-xl bg-zinc-950/70 border border-zinc-800/70 hover:border-green-500/40 transition";
+                    row.innerHTML = `
+                        <div class="flex items-center gap-3 min-w-0">
+                            <span class="text-[10px] font-mono text-zinc-500 w-4 text-right">${idx + 1}</span>
+                            <img src="${t.cover || NO_COVER}" class="w-9 h-9 rounded-lg object-cover shrink-0">
+                            <div class="min-w-0">
+                                <h4 class="text-xs font-bold text-white truncate">${t.name}</h4>
+                                <p class="text-[10px] text-zinc-400 truncate">${t.artist}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2.5 shrink-0">
+                            <span class="text-[11px] font-mono text-green-400">${timeStr}</span>
+                            <a href="${t.url}" target="_blank" rel="noopener noreferrer" class="text-[10px] bg-zinc-800 hover:bg-green-500 hover:text-black text-zinc-300 px-2.5 py-1 rounded-lg transition">Aç</a>
+                        </div>
+                    `;
+                    const track = topTracksCache.find(x => x.id === t.id);
+                    if (track) {
+                        row.classList.add("cursor-pointer");
+                        row.onclick = e => { if (!e.target.closest("a")) openTrackModal(track); };
+                    }
+                    listContainer.appendChild(row);
+                });
+            }
+
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => {
+                modal.classList.remove("opacity-0");
+            }, 10);
+        }
+
+        function openHowItWorksModal() {
+            document.getElementById("modal-view-main").classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.add("hidden");
+            document.getElementById("modal-view-yearly-stats").classList.add("hidden");
+            document.getElementById("modal-view-user-profile").classList.add("hidden");
+            document.getElementById("modal-view-day-detail").classList.add("hidden");
+            document.getElementById("modal-view-how-it-works").classList.remove("hidden");
+
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => {
+                modal.classList.remove("opacity-0");
+            }, 10);
+        }
+
+        async function fetchUserProfile(token) {
+            try {
+                const res = await fetch("https://api.spotify.com/v1/me", {
+                    headers: { Authorization: `Bearer ` + token }
+                });
+                if (res.ok) {
+                    userProfileData = await res.json();
+                    const displayName = userProfileData.display_name || "Spotify Kullanıcısı";
+                    const pfpUrl = userProfileData.images?.[0]?.url || "";
+                    const profileUrl = userProfileData.external_urls?.spotify || "#";
+
+                    document.getElementById("user-display-name").innerText = displayName;
+                    if (pfpUrl) document.getElementById("user-pfp").src = pfpUrl;
+                    document.getElementById("user-spotify-icon-link").href = profileUrl;
+
+                    document.getElementById("modal-user-name").innerText = displayName;
+                    if (pfpUrl) document.getElementById("modal-user-pfp").src = pfpUrl;
+                    document.getElementById("modal-user-spotify-link").href = profileUrl;
+
+                    document.getElementById("user-profile-card").classList.remove("hidden");
+                }
+            } catch (e) {
+                console.error("Profil bilgisi alınamadı:", e);
+            }
+        }
+
+        async function fetchYearlyAnalytics(token) {
+            try {
+                const [tracksRes, artistsRes] = await Promise.all([
+                    fetch("https://api.spotify.com/v1/me/top/tracks?time_range=long_term&limit=50", {
+                        headers: { Authorization: `Bearer ` + token }
+                    }),
+                    fetch("https://api.spotify.com/v1/me/top/artists?time_range=long_term&limit=50", {
+                        headers: { Authorization: `Bearer ` + token }
+                    })
+                ]);
+
+                if (tracksRes.ok) spotifyTracks = (await tracksRes.json()).items || [];
+                if (artistsRes.ok) spotifyArtists = (await artistsRes.json()).items || [];
+
+                await loadListens();
+                if (!window.listenTimer) window.listenTimer = setInterval(loadListens, 30000);
+            } catch (e) {
+                console.error("12 aylık analiz verileri alınamadı:", e);
+            }
+        }
+
+        function openUserProfileModal() {
+            document.getElementById("modal-view-main").classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.add("hidden");
+            document.getElementById("modal-view-yearly-stats").classList.add("hidden");
+            document.getElementById("modal-view-day-detail").classList.add("hidden");
+            document.getElementById("modal-view-how-it-works").classList.add("hidden");
+            document.getElementById("modal-view-user-profile").classList.remove("hidden");
+
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => {
+                modal.classList.remove("opacity-0");
+            }, 10);
+        }
+
+        function openYearlyStatsModal() {
+            document.getElementById("modal-view-main").classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.add("hidden");
+            document.getElementById("modal-view-user-profile").classList.add("hidden");
+            document.getElementById("modal-view-day-detail").classList.add("hidden");
+            document.getElementById("modal-view-how-it-works").classList.add("hidden");
+            document.getElementById("modal-view-yearly-stats").classList.remove("hidden");
+
+            yearlyLimit = 10;
+            switchYearlyTab('tracks');
+
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => {
+                modal.classList.remove("opacity-0");
+            }, 10);
+        }
+
+        function switchYearlyTab(tab) {
+            currentYearlyTab = tab;
+            yearlyLimit = 10;
+
+            const btnTracks = document.getElementById("tab-btn-tracks");
+            const btnArtists = document.getElementById("tab-btn-artists");
+
+            if (tab === 'tracks') {
+                btnTracks.className = "flex-1 py-2 text-xs font-bold rounded-lg bg-green-500 text-black transition cursor-pointer";
+                btnArtists.className = "flex-1 py-2 text-xs font-bold rounded-lg text-zinc-400 hover:text-white transition cursor-pointer";
+                renderYearlyTracksList();
+            } else {
+                btnArtists.className = "flex-1 py-2 text-xs font-bold rounded-lg bg-green-500 text-black transition cursor-pointer";
+                btnTracks.className = "flex-1 py-2 text-xs font-bold rounded-lg text-zinc-400 hover:text-white transition cursor-pointer";
+                renderYearlyArtistsList();
+            }
+        }
+
+        function renderYearlyTracksList() {
+            const container = document.getElementById("yearly-tab-content");
+            container.innerHTML = "";
+
+            const itemsToShow = topTracksCache.slice(0, yearlyLimit);
+            if (itemsToShow.length === 0) {
+                container.innerHTML = `<p class="text-zinc-400 text-xs text-center py-6">Kayıt bulunamadı.</p>`;
+                return;
+            }
+
+            itemsToShow.forEach((track, idx) => {
+                const estPlays = playsOf(track);
+                const totalMins = Math.round((track.duration_ms / (1000 * 60)) * estPlays);
+                const cover = track.album.images[2]?.url || track.album.images[0]?.url || "";
+
+                const item = document.createElement("div");
+                item.className = "flex items-center justify-between p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/60 hover:border-green-500/50 hover:bg-zinc-900 transition cursor-pointer group";
+                item.onclick = () => openTrackModal(track);
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="text-[11px] font-mono text-zinc-500 w-4 text-right">${idx + 1}</span>
+                        <img src="${cover}" class="w-10 h-10 rounded-lg object-cover shrink-0">
+                        <div class="min-w-0">
+                            <h4 class="text-xs font-bold text-white group-hover:text-green-400 transition truncate">${track.name}</h4>
+                            <p class="text-[10px] text-zinc-400 truncate">${track.artists.map(a => a.name).join(", ")}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs font-semibold text-green-400 font-mono">~${totalMins.toLocaleString('tr-TR')} Dk</span>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+
+            if (yearlyLimit === 10 && topTracksCache.length > 10) {
+                const moreBtn = document.createElement("button");
+                moreBtn.className = "w-full py-2.5 mt-2 bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer";
+                moreBtn.innerText = "Daha Fazla Göster (50)";
+                moreBtn.onclick = () => {
+                    yearlyLimit = 50;
+                    renderYearlyTracksList();
+                };
+                container.appendChild(moreBtn);
+            }
+        }
+
+        function renderYearlyArtistsList() {
+            const container = document.getElementById("yearly-tab-content");
+            container.innerHTML = "";
+
+            const itemsToShow = topArtistsCache.slice(0, yearlyLimit);
+            if (itemsToShow.length === 0) {
+                container.innerHTML = `<p class="text-zinc-400 text-xs text-center py-6">Kayıt bulunamadı.</p>`;
+                return;
+            }
+
+            itemsToShow.forEach((artist, idx) => {
+                const estArtistMins = Math.round((artistCounts.get(norm(artist.name)) || 0) * averageSeconds / 60);
+                const cover = artist.images[2]?.url || artist.images[0]?.url || "";
+
+                const item = document.createElement("div");
+                item.className = "flex items-center justify-between p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/60 hover:border-green-500/50 hover:bg-zinc-900 transition cursor-pointer group";
+                item.onclick = () => openArtistTracksViewDirect(artist);
+
+                item.innerHTML = `
+                    <div class="flex items-center gap-3 min-w-0">
+                        <span class="text-[11px] font-mono text-zinc-500 w-4 text-right">${idx + 1}</span>
+                        <img src="${cover}" class="w-10 h-10 rounded-full object-cover shrink-0">
+                        <div class="min-w-0">
+                            <h4 class="text-xs font-bold text-white group-hover:text-green-400 transition truncate">${artist.name}</h4>
+                            <p class="text-[10px] text-zinc-400 truncate">${artist.genres?.[0] || 'Sanatçı'}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="text-xs font-semibold text-green-400 font-mono">~${estArtistMins.toLocaleString('tr-TR')} Dk</span>
+                    </div>
+                `;
+                container.appendChild(item);
+            });
+
+            if (yearlyLimit === 10 && topArtistsCache.length > 10) {
+                const moreBtn = document.createElement("button");
+                moreBtn.className = "w-full py-2.5 mt-2 bg-zinc-800 hover:bg-zinc-700 text-white text-xs font-semibold rounded-xl transition cursor-pointer";
+                moreBtn.innerText = "Daha Fazla Göster (50)";
+                moreBtn.onclick = () => {
+                    yearlyLimit = 50;
+                    renderYearlyArtistsList();
+                };
+                container.appendChild(moreBtn);
+            }
+        }
+
+        function openTrackModal(trackToInspect) {
+            const track = trackToInspect || currentTrackData;
+            if (!track) return;
+
+            inspectedTrackData = track;
+
+            document.getElementById("modal-view-main").classList.remove("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.add("hidden");
+            document.getElementById("modal-view-yearly-stats").classList.add("hidden");
+            document.getElementById("modal-view-user-profile").classList.add("hidden");
+            document.getElementById("modal-view-day-detail").classList.add("hidden");
+            document.getElementById("modal-view-how-it-works").classList.add("hidden");
+
+            const primaryArtist = track.artists[0];
+            const durMs = Number(track.duration_ms) || (Number(averageSeconds) * 1000) || 210000;
+
+            const estimatedTrackPlays = playsOf(track);
+            const totalListenedMinutesForTrack = Math.round(durMs / 60000 * estimatedTrackPlays);
+            const trackSharePercent = totalPlays ? (estimatedTrackPlays / totalPlays * 100).toFixed(1) : "0.0";
+
+            const artistTracksInTop = topTracksCache.filter(t => t.artists.some(a => norm(a.name) === norm(primaryArtist.name)));
+            const totalArtistTracksListened = Math.max(1, artistTracksInTop.length);
+
+            const artistSharePercent = totalPlays ? ((artistCounts.get(norm(primaryArtist.name)) || 0) / totalPlays * 100).toFixed(1) : "0.0";
+
+            document.getElementById("modal-cover").src = track.album.images[0]?.url || NO_COVER;
+            document.getElementById("modal-track-name").innerText = track.name;
+            document.getElementById("modal-artist-name").innerText = track.artists.map(a => a.name).join(", ");
+
+            document.getElementById("stat-track-minutes").innerText = `~${totalListenedMinutesForTrack.toLocaleString('tr-TR')} Dakika`;
+            document.getElementById("stat-track-duration-info").innerText = `${formatTime(durMs)} / çalım`;
+
+            document.getElementById("stat-track-plays").innerText = `${estimatedTrackPlays} Kez`;
+            document.getElementById("stat-track-share").innerText = `%${trackSharePercent}`;
+            document.getElementById("stat-artist-tracks").innerText = `${totalArtistTracksListened} Şarkı`;
+            document.getElementById("stat-artist-share").innerText = `%${artistSharePercent}`;
+
+            document.getElementById("btn-spotify-track").href = track.external_urls?.spotify || `https://open.spotify.com/track/${track.id}`;
+
+            const modal = document.getElementById("track-modal");
+            modal.classList.remove("hidden");
+            setTimeout(() => {
+                modal.classList.remove("opacity-0");
+            }, 10);
+        }
+
+        function openArtistTracksViewFromMain() {
+            const activeTrack = inspectedTrackData || currentTrackData;
+            if (!activeTrack) return;
+            renderArtistTracksList(activeTrack.artists[0]);
+        }
+
+        function openArtistTracksViewDirect(artist) {
+            renderArtistTracksList(artist);
+        }
+
+        function renderArtistTracksList(artist) {
+            const targetName = (typeof artist === "string" ? artist : artist?.name) || "";
+            const targetNorm = norm(targetName);
+            artist = topArtistsCache.find(x => norm(x.name) === targetNorm) || artist || { name: targetName };
+            const artistTracks = topTracksCache.filter(t =>
+                (t.artists || []).some(a => norm(a.name) === targetNorm) && playsOf(t) > 0
+            );
+            const durOf = t => Number(t.duration_ms) || (Number(averageSeconds) * 1000) || 210000;
+            const minutesOf = t => durOf(t) * playsOf(t) / 60000;
+            const minutes = Math.round(artistTracks.reduce((sum, t) => sum + minutesOf(t), 0));
+            const plays = artistTracks.reduce((sum, t) => sum + playsOf(t), 0);
+            const url = artist.external_urls?.spotify || "https://open.spotify.com/search/" + encodeURIComponent(artist.name);
+
+            document.getElementById("artist-list-title").innerText = artist.name;
+
+            const container = document.getElementById("artist-tracks-container");
+            container.innerHTML = "";
+
+            const header = document.createElement("div");
+            header.className = "p-3 mb-2 rounded-xl bg-zinc-950/80 border border-zinc-800";
+            header.innerHTML = `
+                <div class="flex items-center gap-3 mb-3">
+                    <img src="${artist.images?.[0]?.url || artistTracks[0]?.album.images[0]?.url || NO_COVER}" class="w-16 h-16 rounded-full object-cover shrink-0">
+                    <div>
+                        <div class="text-2xl font-extrabold text-green-400">${minutes.toLocaleString("tr-TR")} Dakika</div>
+                        <div class="text-[11px] text-zinc-400">${plays} çalma • ${artistTracks.length} farklı şarkı</div>
+                    </div>
+                </div>
+                <a href="${url}" target="_blank" rel="noopener noreferrer" class="block text-center text-xs font-bold py-2.5 rounded-xl bg-green-500 text-black">Spotify'da Aç</a>`;
+            container.appendChild(header);
+            findArtistProfile(artist, artistTracks, header);
+
+            if (artistTracks.length === 0) {
+                container.insertAdjacentHTML("beforeend", `<p class="text-zinc-400 text-xs text-center py-6">Bu sanatçıya ait kayıt bulunamadı.</p>`);
+            } else {
+                artistTracks.forEach((track) => {
+                    const estPlays = playsOf(track);
+                    const cover = track.album.images[2]?.url || track.album.images[0]?.url || NO_COVER;
+
+                    const item = document.createElement("div");
+                    item.className = "flex items-center justify-between p-2.5 rounded-xl bg-zinc-950/60 border border-zinc-800/60 hover:border-green-500/50 hover:bg-zinc-900 transition cursor-pointer group";
+                    item.onclick = () => openTrackModal(track);
+
+                    item.innerHTML = `
+                        <div class="flex items-center gap-3 min-w-0">
+                            <img src="${cover}" class="w-10 h-10 rounded-lg object-cover shrink-0">
+                            <div class="min-w-0">
+                                <h4 class="text-xs font-bold text-white group-hover:text-green-400 transition truncate">${track.name}</h4>
+                                <p class="text-[10px] text-zinc-400 truncate">${track.album.name}</p>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-3 shrink-0">
+                            <span class="text-xs font-semibold text-green-400 font-mono">${Math.round(minutesOf(track))} Dk • ${estPlays} Kez</span>
+                            <a href="${track.external_urls.spotify}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="text-[10px] bg-zinc-800 hover:bg-green-500 hover:text-black text-zinc-300 px-2.5 py-1.5 rounded-lg transition">Aç</a>
+                        </div>
+                    `;
+                    container.appendChild(item);
+                });
+            }
+
+            document.getElementById("modal-view-main").classList.add("hidden");
+            document.getElementById("modal-view-yearly-stats").classList.add("hidden");
+            document.getElementById("modal-view-user-profile").classList.add("hidden");
+            document.getElementById("modal-view-day-detail").classList.add("hidden");
+            document.getElementById("modal-view-how-it-works").classList.add("hidden");
+            document.getElementById("modal-view-artist-tracks").classList.remove("hidden");
+        }
+
+        // Gerçek sanatçı profilini ve fotoğrafını Spotify'dan bul
+        async function findArtistProfile(artist, tracks, header) {
+            try {
+                const get = async path => {
+                    const res = await fetch("https://api.spotify.com/v1/" + path, { headers: { Authorization: "Bearer " + localStorage.getItem("spotify_token") } });
+                    return res.ok ? res.json() : null;
+                };
+                let id = artist.id;
+                if (!id) {
+                    const trackId = tracks.map(t => t.external_urls.spotify.match(/track[/:]([A-Za-z0-9]{22})/)?.[1]).find(Boolean);
+                    if (!trackId) return;
+                    id = (await get("tracks/" + trackId))?.artists.find(a => norm(a.name) === norm(artist.name))?.id;
+                }
+                if (!id) return;
+                header.querySelector("a").href = "https://open.spotify.com/artist/" + id;
+                const image = artist.id && artist.images?.[0]?.url || (await get("artists/" + id))?.images?.[0]?.url;
+                if (image) header.querySelector("img").src = image;
+            } catch (e) {
+                console.error("Sanatçı profili alınamadı:", e);
+            }
+        }
+
+        function closeTrackModal() {
+            const modal = document.getElementById("track-modal");
+            modal.classList.add("opacity-0");
+            setTimeout(() => {
+                modal.classList.add("hidden");
+                document.getElementById("modal-view-main").classList.add("hidden");
+                document.getElementById("modal-view-artist-tracks").classList.add("hidden");
+                document.getElementById("modal-view-yearly-stats").classList.add("hidden");
+                document.getElementById("modal-view-user-profile").classList.add("hidden");
+                document.getElementById("modal-view-day-detail").classList.add("hidden");
+                document.getElementById("modal-view-how-it-works").classList.add("hidden");
+            }, 300);
+        }
+
+        function updateProgressBarUI() {
+            const bar = document.getElementById("progress-bar");
+            const currentTimeEl = document.getElementById("current-time");
+            if (bar && currentTimeEl && currentDurationMs > 0) {
+                const percentage = Math.min((currentProgressMs / currentDurationMs) * 100, 100);
+                bar.style.width = `${percentage}%`;
+                currentTimeEl.innerText = formatTime(currentProgressMs);
+            }
+        }
+
+        function applyDynamicBackground(imageUrl) {
+            const img = new Image();
+            img.crossOrigin = "Anonymous";
+            img.src = imageUrl;
+
+            img.onload = function() {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                canvas.width = 1;
+                canvas.height = 1;
+                ctx.drawImage(img, 0, 0, 1, 1);
+
+                const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data;
+                const newGradient = `linear-gradient(135deg, rgba(24, 24, 27, 0.95) 0%, rgba(${r}, ${g}, ${b}, 0.45) 100%)`;
+
+                const layer1 = document.getElementById("bg-layer-1");
+                const layer2 = document.getElementById("bg-layer-2");
+
+                if (layer1 && layer2) {
+                    if (activeBgLayer === 1) {
+                        layer2.style.background = newGradient;
+                        layer2.style.opacity = "1";
+                        layer1.style.opacity = "0";
+                        activeBgLayer = 2;
+                    } else {
+                        layer1.style.background = newGradient;
+                        layer1.style.opacity = "1";
+                        layer2.style.opacity = "0";
+                        activeBgLayer = 1;
+                    }
+                }
+            };
+        }
+
+        async function fetchRecentlyPlayed(token) {
+            try {
+                const res = await fetch("https://api.spotify.com/v1/me/player/recently-played?limit=1", {
+                    headers: { Authorization: `Bearer ` + token }
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (data.items && data.items.length > 0) {
+                    const track = data.items[0].track;
+                    currentTrackData = track;
+                    currentTrackId = track.id;
+                    currentProgressMs = 0;
+                    currentDurationMs = track.duration_ms;
+                    isTrackPlaying = false;
+                    hasDisplayedTrack = true;
+
+                    const coverUrl = track.album.images[0].url;
+                    applyDynamicBackground(coverUrl);
+
+                    const playerEl = document.getElementById("player");
+                    if (playerEl) {
+                        playerEl.innerHTML = `
+                            <div class="flex items-center gap-4 w-full">
+                                <div class="relative w-24 h-24 rounded-xl overflow-hidden shrink-0 shadow-md">
+                                    <img id="cover-img" src="${coverUrl}" class="w-full h-full object-cover">
+                                </div>
+                                
+                                <div class="flex flex-col justify-between w-full min-w-0 h-24 py-0.5">
+                                    <div id="track-info" class="smooth-transition">
+                                        <span id="play-status" class="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider block mb-0.5">
+                                            ● En Son Dinlenen Şarkı
+                                        </span>
+                                        <h2 class="text-sm font-bold text-white truncate w-full mb-0.5 group-hover:text-green-400 transition">${track.name}</h2>
+                                        <p class="text-[11px] text-zinc-400 truncate w-full">${track.artists.map(a => a.name).join(", ")}</p>
+                                    </div>
+                                    
+                                    <div class="w-full">
+                                        <div class="w-full bg-zinc-800/80 h-1.5 rounded-full overflow-hidden mb-1">
+                                            <div id="progress-bar" class="bg-green-500 h-full rounded-full transition-all duration-1000 ease-linear" style="width: 0%"></div>
+                                        </div>
+                                        <div class="flex justify-between text-[10px] text-zinc-400 font-mono">
+                                            <span id="current-time">0:00</span>
+                                            <span>${formatTime(currentDurationMs)}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }
+                }
+            } catch (e) {
+                console.error("Geçmiş şarkı alınamadı:", e);
+            }
+        }
+
+        async function fetchNowPlaying(token) {
+            try {
+                const response = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
+                    headers: { Authorization: `Bearer ` + token }
+                });
+
+                if (response.status === 401) {
+                    logout();
+                    return;
+                }
+
+                if (response.status === 204 || response.status > 400) {
+                    isTrackPlaying = false;
+                    if (!hasDisplayedTrack) {
+                        await fetchRecentlyPlayed(token);
+                    } else {
+                        const statusEl = document.getElementById("play-status");
+                        if (statusEl) {
+                            statusEl.className = "text-[10px] text-zinc-400 font-semibold uppercase tracking-wider mb-1";
+                            statusEl.innerText = "● En Son Dinlenen Şarkı";
+                        }
+                    }
+                    return;
+                }
+
+                const data = await response.json();
+                if (!data.item) {
+                    isTrackPlaying = false;
+                    if (!hasDisplayedTrack) {
+                        await fetchRecentlyPlayed(token);
+                    }
+                    return;
+                }
+
+                const track = data.item;
+                currentTrackData = track;
+                currentProgressMs = data.progress_ms;
+                currentDurationMs = track.duration_ms;
+                isTrackPlaying = data.is_playing;
+                hasDisplayedTrack = true;
+
+                const percentage = Math.min((currentProgressMs / currentDurationMs) * 100, 100);
+
+                if (currentTrackId === track.id) {
+                    const statusEl = document.getElementById("play-status");
+                    if (statusEl) {
+                        statusEl.className = `text-[10px] ${isTrackPlaying ? 'text-green-400' : 'text-zinc-400'} font-semibold uppercase tracking-wider mb-1`;
+                        statusEl.innerText = isTrackPlaying ? '● Çalıyor' : '● En Son Dinlenen Şarkı';
+                    }
+                    updateProgressBarUI();
+                    return;
+                }
+
+                const now = new Date();
+                const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+                recordTrackToDailyLog(todayKey, track, `${track.id}-${now.getHours()}-${now.getMinutes()}`);
+                renderHeatmapGrid();
+
+                if (!currentTrackId) {
+                    currentTrackId = track.id;
+                    const coverUrl = track.album.images[0].url;
+                    applyDynamicBackground(coverUrl);
+
+                    const playerEl = document.getElementById("player");
+                    if(playerEl) {
+                        playerEl.innerHTML = `
+                            <div class="flex items-center gap-4 w-full">
+                                <div class="relative w-24 h-24 rounded-xl overflow-hidden shrink-0 shadow-md">
+                                    <img id="cover-img" src="${coverUrl}" class="w-full h-full object-cover">
+                                </div>
+                                
+                                <div class="flex flex-col justify-between w-full min-w-0 h-24 py-0.5">
+                                    <div id="track-info" class="smooth-transition">
+                                        <span id="play-status" class="text-[10px] ${isTrackPlaying ? 'text-green-400' : 'text-zinc-400'} font-semibold uppercase tracking-wider block mb-0.5">
+                                            ${isTrackPlaying ? '● Çalıyor' : '● En Son Dinlenen Şarkı'}
+                                        </span>
+                                        <h2 class="text-sm font-bold text-white truncate w-full mb-0.5 group-hover:text-green-400 transition">${track.name}</h2>
+                                        <p class="text-[11px] text-zinc-400 truncate w-full">${track.artists.map(a => a.name).join(", ")}</p>
+                                    </div>
+                                    
+                                    <div class="w-full">
+                                        <div class="w-full bg-zinc-800/80 h-1.5 rounded-full overflow-hidden mb-1">
+                                            <div id="progress-bar" class="bg-green-500 h-full rounded-full transition-all duration-1000 ease-linear" style="width: ${percentage}%"></div>
+                                        </div>
+                                        <div class="flex justify-between text-[10px] text-zinc-400 font-mono">
+                                            <span id="current-time">${formatTime(currentProgressMs)}</span>
+                                            <span>${formatTime(currentDurationMs)}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        `;
+                    }
+                    return;
+                }
+
+                currentTrackId = track.id;
+                const newCoverUrl = track.album.images[0].url;
+                applyDynamicBackground(newCoverUrl);
+
+                const coverContainer = document.querySelector('.relative.w-24');
+                if (coverContainer) {
+                    const newImg = document.createElement('img');
+                    newImg.src = newCoverUrl;
+                    newImg.className = "absolute inset-0 w-full h-full object-cover cover-fade opacity-0";
+                    coverContainer.appendChild(newImg);
+
+                    setTimeout(() => {
+                        newImg.style.opacity = "1";
+                    }, 50);
+
+                    setTimeout(() => {
+                        const oldImg = document.getElementById("cover-img");
+                        if (oldImg) oldImg.remove();
+                        newImg.id = "cover-img";
+                        newImg.className = "w-full h-full object-cover";
+                    }, 1050);
+                }
+
+                const trackInfo = document.getElementById("track-info");
+                if (trackInfo) {
+                    trackInfo.style.opacity = "0";
+                    setTimeout(() => {
+                        trackInfo.innerHTML = `
+                            <span id="play-status" class="text-[10px] ${isTrackPlaying ? 'text-green-400' : 'text-zinc-400'} font-semibold uppercase tracking-wider block mb-0.5">
+                                ${isTrackPlaying ? '● Çalıyor' : '● En Son Dinlenen Şarkı'}
+                            </span>
+                            <h2 class="text-sm font-bold text-white truncate w-full mb-0.5 group-hover:text-green-400 transition">${track.name}</h2>
+                            <p class="text-[11px] text-zinc-400 truncate w-full">${track.artists.map(a => a.name).join(", ")}</p>
+                        `;
+                        trackInfo.style.opacity = "1";
+                    }, 300);
+                }
+
+            } catch (error) {
+                console.error("Hata:", error);
+            }
+        }
+
+        function logout() {
+            localStorage.removeItem("spotify_token");
+            localStorage.removeItem("code_verifier");
+            window.location.href = REDIRECT_URI;
+        }
+    </script>
+</body>
+</html>
