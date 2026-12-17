@@ -1323,6 +1323,8 @@
         }
 
         async function fetchUserProfile(token) {
+            const card = document.getElementById("user-profile-card");
+            if (card) card.classList.remove("hidden");
             try {
                 const res = await fetch("https://api.spotify.com/v1/me", {
                     headers: { Authorization: `Bearer ` + token }
@@ -1330,20 +1332,24 @@
                 if (res.ok) {
                     userProfileData = await res.json();
                     const displayName = userProfileData.display_name || "Spotify Kullanıcısı";
-                    const pfpUrl = userProfileData.images?.[0]?.url || "";
+                    const pfpUrl = userProfileData.images?.[0]?.url || NO_COVER;
                     const profileUrl = userProfileData.external_urls?.spotify || "#";
 
                     document.getElementById("user-display-name").innerText = displayName;
-                    if (pfpUrl) document.getElementById("user-pfp").src = pfpUrl;
+                    document.getElementById("user-pfp").src = pfpUrl;
                     document.getElementById("user-spotify-icon-link").href = profileUrl;
 
                     document.getElementById("modal-user-name").innerText = displayName;
-                    if (pfpUrl) document.getElementById("modal-user-pfp").src = pfpUrl;
+                    document.getElementById("modal-user-pfp").src = pfpUrl;
                     document.getElementById("modal-user-spotify-link").href = profileUrl;
-
-                    document.getElementById("user-profile-card").classList.remove("hidden");
+                } else {
+                    document.getElementById("user-display-name").innerText = "Spotify Kullanıcısı";
+                    document.getElementById("user-pfp").src = NO_COVER;
+                    console.warn("Profil isteği başarısız:", res.status);
                 }
             } catch (e) {
+                document.getElementById("user-display-name").innerText = "Spotify Kullanıcısı";
+                document.getElementById("user-pfp").src = NO_COVER;
                 console.error("Profil bilgisi alınamadı:", e);
             }
         }
